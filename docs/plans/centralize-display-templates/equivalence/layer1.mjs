@@ -134,13 +134,32 @@ for (const [entity, b] of graph.backlinks) {
   for (const [target, rows] of b.byTarget) out.owners[`backlinks ${entity} ${target}`] = tree(rows)
 }
 
-let panels
+// The label registry: lib/i18n/labels.json since the claim noun plan, entity-labels.json before.
+const registryFile = ['lib/i18n/labels.json', 'lib/i18n/entity-labels.json'].find((f) => fs.existsSync(f))
+const registryData = JSON.parse(fs.readFileSync(registryFile, 'utf8'))
+out.registry = { file: registryFile, claim: Object.fromEntries(Object.entries(registryData).map(([locale, types]) => [locale, types.claim ?? null])) }
+
+// A claim panel's title: kbClaimTitle where the registry names claims, the kbPanelClaim
+// locale label before. KbEntityPage and ReferencePanel both build it from webClaims.
+const { formatLocaleLabel } = await import(path.resolve('lib/i18n/config.ts'))
+const claimTitle = g.kbClaimTitle
+  ? (owner, index) => g.kbClaimTitle(owner, index)
+  : (owner, index) => formatLocaleLabel(owner.locale, 'kbPanelClaim', { index: index + 1 })
+out.claimTitleSource = g.kbClaimTitle ? 'kbClaimTitle' : 'kbPanelClaim'
+
+let panels, webClaims
 globalThis.React ??= (await import(createRequire(path.resolve('package.json')).resolve('react'))).default
 try {
   panels = (await import(path.resolve('components/kb/panels/ReferencePanel.tsx'))).referencePanels
 } catch (err) {
   out.problems.push(`referencePanels not loaded: ${err.message.split('\n')[0]}`)
 }
+try {
+  webClaims = (await import(path.resolve('components/kb/panels/ClaimPanel.tsx'))).webClaims
+} catch (err) {
+  out.problems.push(`webClaims not loaded: ${err.message.split('\n')[0]}`)
+}
+const titleText = (t) => (typeof t === 'string' ? t : typeof t?.props?.text === 'string' ? t.props.text : null)
 const sd = await import(path.resolve('lib/content/structured-data.ts')).then((m) => m.default ?? m)
 for (const node of g.kbNodes(graph)) {
   const id = `${node.type}:${node.name}`
@@ -148,7 +167,19 @@ for (const node of g.kbNodes(graph)) {
   out.owners[`kbNodeTitle ${id}`] = g.kbNodeTitle(graph, node)
   out.owners[`kbEntityRowLines ${id}`] = g.kbEntityRowLines(graph, node)
   if (!g.kbPageExists(graph, node)) continue
-  if (panels) out.owners[`referencePanels ${id}`] = panels(node).map((p) => p.target)
+  if (webClaims) {
+    const claims = webClaims(node).map((claim, index) => ({ claim: claim.name, title: claimTitle(node, index) }))
+    if (claims.length) out.owners[`kbClaimTitles ${id}`] = { claimLabel: node.claimLabel ?? null, claims }
+  }
+  if (panels) {
+    const sections = panels(node)
+    out.owners[`referencePanels ${id}`] = sections.map((p) => p.target)
+    const fqnOfHref = new Map()
+    for (const entry of Array.isArray(node.references) ? node.references : Object.values(node.references ?? {})) {
+      for (const s of entry.segments ?? []) if (s.kind === 'link') for (const h of [s.href, s.kbHref]) if (h) fqnOfHref.set(h, fqnOf(s.target))
+    }
+    out.owners[`referencePanelTitles ${id}`] = sections.map((p) => ({ target: p.target, fqn: fqnOfHref.get(p.target) ?? null, title: titleText(p.title) }))
+  }
   out.owners[`structuredData ${id}`] = sd.kbEntityStructuredData(graph, node)
 }
 

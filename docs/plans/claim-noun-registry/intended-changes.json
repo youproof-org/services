@@ -1,0 +1,572 @@
+{
+ "references": [
+  {
+   "kind": "noun",
+   "file": "knowledge-base/absztrakt-algebra/algebrai-strukturak/theorems/gyuru-reszbenrendezesenek-tulajdonsagai.yaml",
+   "position": 11,
+   "targets": [
+    "theorems.gyuru-reszbenrendezesenek-tulajdonsagai.claims.order-reversing-by-right-multiplication",
+    "theorems.gyuru-reszbenrendezesenek-tulajdonsagai.claims.order-reversing-by-left-multiplication"
+   ],
+   "before": "a [2.] és a [3. tulajdonság]",
+   "after": "a [2.] és a [3. állítás]",
+   "change": "tulajdonság -> állítás"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/absztrakt-algebra/csoportelmelet/proofs/reszcsoportok-es-normalosztok-kepe-es-teljes-inverz-kepe-bizonyitas.yaml",
+   "position": 39,
+   "targets": [
+    "theorems.reszcsoport-feltetele.claims.subgroup-is-closed-under-operation"
+   ],
+   "before": "[1. feltétel]",
+   "after": "[1. tulajdonság]",
+   "change": "feltétel -> tulajdonság"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/absztrakt-algebra/csoportelmelet/proofs/reszcsoportok-es-normalosztok-kepe-es-teljes-inverz-kepe-bizonyitas.yaml",
+   "position": 49,
+   "targets": [
+    "theorems.reszcsoport-feltetele.claims.subgroup-contains-identity"
+   ],
+   "before": "[2. feltétel]",
+   "after": "[2. tulajdonság]",
+   "change": "feltétel -> tulajdonság"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/absztrakt-algebra/csoportelmelet/proofs/reszcsoportok-es-normalosztok-kepe-es-teljes-inverz-kepe-bizonyitas.yaml",
+   "position": 60,
+   "targets": [
+    "theorems.reszcsoport-feltetele.claims.subgroup-is-closed-under-taking-inverse"
+   ],
+   "before": "[3. feltétel]",
+   "after": "[3. tulajdonság]",
+   "change": "feltétel -> tulajdonság"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/primalitas/proofs/miller-rabin-szorzat-bizonyitas.yaml",
+   "position": 3,
+   "targets": [
+    "definitions.gyuru-test.claims.ring-multiplication-is-distributive-over-addition"
+   ],
+   "before": "az [5. axiómá]ban",
+   "after": "az [5. gyűrűaxiómá]ban",
+   "change": "axióma -> gyűrűaxióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamelmeleti-alapok/oszthatosag/remarks/asszocialtsag-tulajdonsagai-megjegyzes.yaml",
+   "position": 25,
+   "targets": [
+    "theorems.asszocialtsag-tulajdonsagai.claims.zero-is-associated-only-with-zero"
+   ],
+   "before": "[3. állítás]",
+   "after": "[3. tulajdonság]",
+   "change": "állítás -> tulajdonság"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/egesz-szamok/proofs/egesz-szamok-gyuruje-bizonyitas.yaml",
+   "position": 2,
+   "targets": [
+    "definitions.gyuru-test.claims.ring-addition-is-commutative-and-associative"
+   ],
+   "before": "[1. axióma]",
+   "after": "[1. gyűrűaxióma]",
+   "change": "axióma -> gyűrűaxióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/egesz-szamok/proofs/egesz-szamok-gyuruje-bizonyitas.yaml",
+   "position": 7,
+   "targets": [
+    "definitions.gyuru-test.claims.ring-additive-identity-existence"
+   ],
+   "before": "[2. axióma]",
+   "after": "[2. gyűrűaxióma]",
+   "change": "axióma -> gyűrűaxióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/egesz-szamok/proofs/egesz-szamok-gyuruje-bizonyitas.yaml",
+   "position": 13,
+   "targets": [
+    "definitions.gyuru-test.claims.ring-additive-inverse-existence"
+   ],
+   "before": "[3. axióma]",
+   "after": "[3. gyűrűaxióma]",
+   "change": "axióma -> gyűrűaxióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/egesz-szamok/proofs/egesz-szamok-gyuruje-bizonyitas.yaml",
+   "position": 18,
+   "targets": [
+    "definitions.gyuru-test.claims.ring-multiplication-is-associative",
+    "definitions.gyuru-test.claims.ring-multiplication-is-distributive-over-addition",
+    "definitions.gyuru-test.claims.ring-multiplication-is-commutative"
+   ],
+   "before": "[4.], [5.] és [6. axióma]",
+   "after": "[4.], [5.] és [6. gyűrűaxióma]",
+   "change": "axióma -> gyűrűaxióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/egesz-szamok/proofs/egesz-szamok-gyuruje-bizonyitas.yaml",
+   "position": 20,
+   "targets": [
+    "definitions.gyuru-test.claims.ring-multiplicative-identity-existence"
+   ],
+   "before": "[7. axióma]",
+   "after": "[7. gyűrűaxióma]",
+   "change": "axióma -> gyűrűaxióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/proofs/peano-szamossag-bizonyitas.yaml",
+   "position": 3,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.successor-existence"
+   ],
+   "before": "az [1. axióma]",
+   "after": "az [1. Peano-axióma]",
+   "change": "axióma -> Peano-axióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/proofs/peano-szamossag-bizonyitas.yaml",
+   "position": 6,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.zero-existence"
+   ],
+   "before": "a [3. axióma]",
+   "after": "a [3. Peano-axióma]",
+   "change": "axióma -> Peano-axióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/proofs/peano-szamossag-bizonyitas.yaml",
+   "position": 11,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.successor-existence"
+   ],
+   "before": "az [1. axióma]",
+   "after": "az [1. Peano-axióma]",
+   "change": "axióma -> Peano-axióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/proofs/peano-szamossag-bizonyitas.yaml",
+   "position": 15,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.zero-existence"
+   ],
+   "before": "a [3. axióma]",
+   "after": "a [3. Peano-axióma]",
+   "change": "axióma -> Peano-axióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/proofs/peano-szamossag-bizonyitas.yaml",
+   "position": 20,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.distinct-successors"
+   ],
+   "before": "a [2. axióma]",
+   "after": "a [2. Peano-axióma]",
+   "change": "axióma -> Peano-axióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/remarks/peano-axiomarendszer-megjegyzes.yaml",
+   "position": 0,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.successor-existence"
+   ],
+   "before": "az [1. axióma]",
+   "after": "az [1. Peano-axióma]",
+   "change": "axióma -> Peano-axióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/remarks/peano-axiomarendszer-megjegyzes.yaml",
+   "position": 7,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.distinct-successors"
+   ],
+   "before": "a [2. axióma]",
+   "after": "a [2. Peano-axióma]",
+   "change": "axióma -> Peano-axióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/remarks/peano-axiomarendszer-megjegyzes.yaml",
+   "position": 10,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.zero-existence"
+   ],
+   "before": "a [3. axióma]",
+   "after": "a [3. Peano-axióma]",
+   "change": "axióma -> Peano-axióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/remarks/peano-axiomarendszer-megjegyzes.yaml",
+   "position": 15,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.induction-property"
+   ],
+   "before": "a [4. axióma]",
+   "after": "a [4. Peano-axióma]",
+   "change": "axióma -> Peano-axióma"
+  },
+  {
+   "kind": "noun",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/remarks/peano-axiomarendszer-megjegyzes.yaml",
+   "position": 19,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.induction-property"
+   ],
+   "before": "a [4. axióma]",
+   "after": "a [4. Peano-axióma]",
+   "change": "axióma -> Peano-axióma"
+  },
+  {
+   "kind": "boundary",
+   "file": "books/alice-es-bob/03-a-matematika-epitmenye/15-alice-es-bob-az-absztrakcio-utjan/02-relaciok-es-muveletek-kapcsolata-gyurukben.yaml",
+   "position": 50,
+   "targets": [
+    "theorems.gyuru-reszbenrendezesenek-tulajdonsagai.claims.order-reversing-by-right-multiplication"
+   ],
+   "before": "[2. állítása]",
+   "after": "[2. állítás]a",
+   "template": "index-claim-label-poss"
+  },
+  {
+   "kind": "boundary",
+   "file": "knowledge-base/absztrakt-algebra/algebrai-strukturak/proofs/szorzas-rendezesfordito-gyuruben-bizonyitas.yaml",
+   "position": 3,
+   "targets": [
+    "theorems.gyuru-reszbenrendezesenek-tulajdonsagai.claims.order-to-zero-reversing"
+   ],
+   "before": "a [15.9. Lemma 1. állítása]",
+   "after": "a [15.9. Lemma 1. állítás]a",
+   "template": "the-parent-index-label-index-claim-label-poss"
+  },
+  {
+   "kind": "boundary",
+   "file": "knowledge-base/absztrakt-algebra/algebrai-strukturak/proofs/szorzas-rendezesfordito-gyuruben-bizonyitas.yaml",
+   "position": 4,
+   "targets": [
+    "theorems.gyuru-reszbenrendezesenek-tulajdonsagai.claims.order-reversing-by-right-multiplication"
+   ],
+   "before": "a [15.9. Lemma 2. állítása]",
+   "after": "a [15.9. Lemma 2. állítás]a",
+   "template": "the-parent-index-label-index-claim-label-poss"
+  },
+  {
+   "kind": "boundary",
+   "file": "knowledge-base/absztrakt-algebra/algebrai-strukturak/proofs/szorzas-rendezesfordito-gyuruben-bizonyitas.yaml",
+   "position": 9,
+   "targets": [
+    "theorems.gyuru-reszbenrendezesenek-tulajdonsagai.claims.order-to-zero-reversing"
+   ],
+   "before": "a [15.9. Lemma 1. állítása]",
+   "after": "a [15.9. Lemma 1. állítás]a",
+   "template": "the-parent-index-label-index-claim-label-poss"
+  },
+  {
+   "kind": "boundary",
+   "file": "knowledge-base/absztrakt-algebra/algebrai-strukturak/proofs/szorzas-rendezesfordito-gyuruben-bizonyitas.yaml",
+   "position": 10,
+   "targets": [
+    "theorems.gyuru-reszbenrendezesenek-tulajdonsagai.claims.order-reversing-by-right-multiplication"
+   ],
+   "before": "a [15.9. Lemma 2. állítása]",
+   "after": "a [15.9. Lemma 2. állítás]a",
+   "template": "the-parent-index-label-index-claim-label-poss"
+  },
+  {
+   "kind": "boundary",
+   "file": "knowledge-base/absztrakt-algebra/gyuruelmelet/proofs/gyuru-additiv-es-multiplikativ-csoportja-bizonyitas.yaml",
+   "position": 2,
+   "targets": [
+    "definitions.gyuru-test.claims.ring-addition-is-commutative-and-associative",
+    "definitions.gyuru-test.claims.ring-additive-identity-existence",
+    "definitions.gyuru-test.claims.ring-additive-inverse-existence"
+   ],
+   "before": "[1.], [2.] és [3. gyűrűaxiómák]",
+   "after": "[1.], [2.] és [3. gyűrűaxiómá]k",
+   "template": "indexes-claim-label-pl"
+  },
+  {
+   "kind": "boundary",
+   "file": "knowledge-base/kriptografia/proofs/euler-fuggveny-szorzattarto-tulajdonsaga-bizonyitas.yaml",
+   "position": 29,
+   "targets": [
+    "definitions.rendezett-gyuru.claims.order-is-compatible-with-addition"
+   ],
+   "before": "a [15.11. Definíció szerinti 1. rendezési axiómát]",
+   "after": "a [15.11. Definíció szerinti 1. rendezési axiómá]t",
+   "template": "the-parent-index-label-per-index-claim-label-acc"
+  },
+  {
+   "kind": "boundary",
+   "file": "knowledge-base/polinomok/proofs/polinomgyuru-bizonyitas.yaml",
+   "position": 52,
+   "targets": [
+    "definitions.gyuru-test.claims.ring-addition-is-commutative-and-associative",
+    "definitions.gyuru-test.claims.ring-additive-identity-existence",
+    "definitions.gyuru-test.claims.ring-additive-inverse-existence"
+   ],
+   "before": "az [1.], [2.] és [3. gyűrűaxiómát]",
+   "after": "az [1.], [2.] és [3. gyűrűaxiómá]t",
+   "template": "the-indexes-claim-label-acc"
+  },
+  {
+   "kind": "boundary",
+   "file": "knowledge-base/szamelmeleti-alapok/modularis-aritmetika/remarks/egesz-szamok-kozotti-kongruencia-bizonyitas-megjegyzes.yaml",
+   "position": 3,
+   "targets": [
+    "theorems.egesz-szamok-kozotti-kongruencia.claims.modulo-m-congruence-for-positive-modulus"
+   ],
+   "before": "[1. állítása]",
+   "after": "[1. állítás]a",
+   "template": "index-claim-label-poss"
+  },
+  {
+   "kind": "boundary",
+   "file": "knowledge-base/szamelmeleti-alapok/modularis-aritmetika/remarks/linearis-diofantoszi-egyenlet-osszes-megoldasa-megjegyzes.yaml",
+   "position": 0,
+   "targets": [
+    "theorems.linearis-diofantoszi-egyenlet-osszes-megoldasa.claims.generating-other-solutions-from-one-solution",
+    "theorems.linearis-diofantoszi-egyenlet-osszes-megoldasa.claims.generating-formula-gives-every-solution"
+   ],
+   "before": "[2.] és [3. állítást]",
+   "after": "[2.] és [3. állítás]t",
+   "template": "indexes-claim-label-acc"
+  },
+  {
+   "kind": "boundary",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/proofs/peano-nullosszeg-tagjai-bizonyitas.yaml",
+   "position": 12,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.zero-existence"
+   ],
+   "before": "[3. Peano-axiómát]",
+   "after": "[3. Peano-axiómá]t",
+   "template": "index-claim-label-acc"
+  },
+  {
+   "kind": "boundary",
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/proofs/peano-nullosszeg-tagjai-bizonyitas.yaml",
+   "position": 13,
+   "targets": [
+    "definitions.peano-axiomarendszer.claims.zero-existence"
+   ],
+   "before": "[3. Peano-axiómát]",
+   "after": "[3. Peano-axiómá]t",
+   "template": "index-claim-label-acc"
+  },
+  {
+   "kind": "template swap",
+   "file": "knowledge-base/kriptografia/proofs/euler-fermat-tetel-bizonyitas.yaml",
+   "position": 17,
+   "targets": [
+    "theorems.egesz-szamok-kozotti-kongruencia-tulajdonsagai.claims.operations-between-mod-m-congruences"
+   ],
+   "before": "a [20.2. Tétel 4.]",
+   "after": "a [20.2. Tétel 4. pontja]",
+   "row": 9,
+   "template": "the-parent-index-label-index-point-poss"
+  }
+ ],
+ "textEdits": [
+  {
+   "file": "knowledge-base/absztrakt-algebra/csoportelmelet/proofs/reszcsoportok-es-normalosztok-kepe-es-teljes-inverz-kepe-bizonyitas.yaml",
+   "before": "feltételeit fogjuk ellenőrizni",
+   "after": "tulajdonságait fogjuk ellenőrizni",
+   "reason": "the theorem's claims are now called properties"
+  },
+  {
+   "file": "knowledge-base/absztrakt-algebra/csoportelmelet/proofs/reszcsoportok-es-normalosztok-kepe-es-teljes-inverz-kepe-bizonyitas.yaml",
+   "before": "Teljesül mindhárom feltétel",
+   "after": "Teljesül mindhárom tulajdonság",
+   "reason": "the theorem's claims are now called properties"
+  },
+  {
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/proofs/peano-szamossag-bizonyitas.yaml",
+   "before": "A $0$-tól a ",
+   "after": "A $0$-tól ",
+   "reason": "removes the article doubled before the reference, which writes its own"
+  }
+ ],
+ "places": [
+  {
+   "row": 1,
+   "file": "knowledge-base/szamelmeleti-alapok/oszthatosag/proofs/abszolutertek-euklideszi-norma-bizonyitas.yaml",
+   "template": "the-parent-index-label-indexes-point-pl-poss",
+   "firstPosition": 48,
+   "targets": [
+    "theorems.gyuruk-alapveto-tulajdonsagai.claims.minus-minus-anything-is-anything",
+    "theorems.gyuruk-alapveto-tulajdonsagai.claims.minus-of-sum-is-the-sum-of-minuses",
+    "theorems.gyuruk-alapveto-tulajdonsagai.claims.minus-times-plus-is-minus"
+   ],
+   "before": "a [15.1. Tétel 2.], [5.] és [3. pontjai]",
+   "after": "a [15.1. Tétel 2.], [3.] és [5. pontjai]",
+   "keepsText": false,
+   "reorders": true,
+   "change": null
+  },
+  {
+   "row": 2,
+   "file": "knowledge-base/szamelmeleti-alapok/oszthatosag/proofs/abszolutertek-euklideszi-norma-bizonyitas.yaml",
+   "template": "the-parent-index-label-indexes-point-pl-poss",
+   "firstPosition": 61,
+   "targets": [
+    "theorems.gyuruk-alapveto-tulajdonsagai.claims.minus-minus-anything-is-anything",
+    "theorems.gyuruk-alapveto-tulajdonsagai.claims.minus-of-sum-is-the-sum-of-minuses",
+    "theorems.gyuruk-alapveto-tulajdonsagai.claims.minus-times-plus-is-minus",
+    "theorems.gyuruk-alapveto-tulajdonsagai.claims.minus-times-minus-is-plus"
+   ],
+   "before": "a [15.1. Tétel 2.], [5.], [3.] és [4. pontjai]",
+   "after": "a [15.1. Tétel 2.], [3.], [4.] és [5. pontjai]",
+   "keepsText": false,
+   "reorders": true,
+   "change": null
+  },
+  {
+   "row": 3,
+   "file": "books/alice-es-bob/04-a-szamelmelet-alapjai/18-alice-es-bob-felcsavarja-a-szamegyenest/05-kongruenciak.yaml",
+   "template": "each-the-index-label-ine",
+   "firstPosition": 35,
+   "targets": [
+    "definitions.gyuruhomomorfizmus-szerinti-kongruencia",
+    "theorems.gyuruhomomorfizmus-szerinti-kongruencia-ekvivalenciarelacio"
+   ],
+   "before": "a [18.9. Definíció]ban, valamint a [18.10. Tétel]ben",
+   "after": "a [18.9. Definíció]ban, valamint a [18.10. Tétel]ben",
+   "keepsText": true,
+   "reorders": false,
+   "change": null
+  },
+  {
+   "row": 4,
+   "file": "knowledge-base/absztrakt-algebra/csoportelmelet/proofs/csoportelem-rendjere-vonatkozo-osszefuggesek-bizonyitas.yaml",
+   "template": "each-the-index-label",
+   "firstPosition": 21,
+   "targets": [
+    "theorems.reszgyuru-feltetele",
+    "definitions.ideal"
+   ],
+   "before": "a [18.15. Tétel] és a [18.18. Definíció]",
+   "after": "a [18.15. Tétel], valamint a [18.18. Definíció]",
+   "keepsText": false,
+   "reorders": false,
+   "change": "`és` becomes `, valamint`: a theorem and a definition are two groups"
+  },
+  {
+   "row": 5,
+   "file": "knowledge-base/absztrakt-algebra/csoportelmelet/proofs/normalosztok-es-csoporthomomorfizmusok-bizonyitas.yaml",
+   "template": "each-the-index-label",
+   "firstPosition": 2,
+   "targets": [
+    "theorems.csoporthomomorfizmus-magjanak-szukseges-feltetele",
+    "definitions.normaloszto"
+   ],
+   "before": "a [25.5. Tétel] és a [25.6. Definíció]",
+   "after": "a [25.5. Tétel], valamint a [25.6. Definíció]",
+   "keepsText": false,
+   "reorders": false,
+   "change": "`és` becomes `, valamint`: a theorem and a definition are two groups"
+  },
+  {
+   "row": 6,
+   "file": "books/alice-es-bob/02-algoritmuselmelet-es-kriptografia/08-alice-es-bob-biztonsaga/08-de-hogy-jon-ide-a-kriptografia.yaml",
+   "template": "the-indexes",
+   "firstPosition": 0,
+   "targets": [
+    "books.alice-es-bob.chapters.alice-es-bob-a-kiszamithatosag-hataran",
+    "books.alice-es-bob.chapters.alice-es-bob-egymillio-dollaros-kerdese"
+   ],
+   "before": "a [6.] és [7.]",
+   "after": "a [6.] és [7.]",
+   "keepsText": true,
+   "reorders": false,
+   "change": null
+  }
+ ],
+ "claimLabels": [
+  {
+   "entity": "definitions.csoport",
+   "variant": "group-axiom"
+  },
+  {
+   "entity": "definitions.gyuru-test",
+   "variant": "ring-axiom"
+  },
+  {
+   "entity": "definitions.peano-axiomarendszer",
+   "variant": "peano-axiom"
+  },
+  {
+   "entity": "definitions.rendezett-gyuru",
+   "variant": "order-axiom"
+  },
+  {
+   "entity": "theorems.asszocialtsag-tulajdonsagai",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.csoporthomomorfizmus-magjanak-szukseges-feltetele",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.egesz-kitevos-hatvanyozas-azonossagai",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.gyuruhomomorfizmus-magjanak-szukseges-feltetele",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.halmazmuveletek-tulajdonsagai",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.hatvanyozas-azonossagai",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.kituntetett-kozos-oszto-tulajdonsagai",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.oszthatosag-tulajdonsagai",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.reszcsoport-feltetele",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.reszgyuru-feltetele",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.szorzas-rendezesfordito-gyuruben",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.szorzat-egyszerusitese-gyurukben",
+   "variant": "property"
+  },
+  {
+   "entity": "theorems.szamelmelet-alaptetelenek-szukseges-es-elegseges-feltetele",
+   "variant": "condition"
+  }
+ ]
+}
