@@ -1002,9 +1002,10 @@ test.describe('Állítások — level 2', () => {
     expect(SELECTED_CLAIM_ROWS).toBeGreaterThan(0)
     expect(SELECTED_CLAIM_ROWS).toBeLessThan(UNFILTERED_ROWS)
     // Numbered by its position in the body, which is the number the body prints in
-    // front of it — this is the fifth claim of the eight.
+    // front of it, and named by the ring definition's claim noun — this is the fifth
+    // claim of the eight.
     await expect(
-      page.locator(PANEL).getByRole('heading', { name: '5. állítás', exact: true }),
+      page.locator(PANEL).getByRole('heading', { name: '5. gyűrűaxióma', exact: true }),
     ).toBeVisible()
 
     // …and the other seven are back under the dim, every one of them.
