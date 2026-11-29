@@ -94,7 +94,6 @@ per locale, with the same shape as an entity type:
     "statement":   { "canonical": "állítás",          "cases": { "acc": { "base": "állítás",          "suffix": "t" } } },
     "property":    { "canonical": "tulajdonság",      "cases": { "acc": { "base": "tulajdonság",      "suffix": "ot" } } },
     "condition":   { "canonical": "feltétel",         "cases": {} },
-    "axiom":       { "canonical": "axióma",           "cases": { "ine": { "base": "axiómá",           "suffix": "ban" } } },
     "ring-axiom":  { "canonical": "gyűrűaxióma",      "cases": { "acc": { "base": "gyűrűaxiómá",      "suffix": "t" } } },
     "group-axiom": { "canonical": "csoportaxióma",    "cases": {} },
     "order-axiom": { "canonical": "rendezési axióma", "cases": { "acc": { "base": "rendezési axiómá", "suffix": "t" } } },
@@ -113,7 +112,7 @@ Rules, on top of the existing ones:
   entity: a claim has no file and no page, and its label is chosen by the entity
   that holds it. Step 1 has the code changes this needs.
 - Every variant defines every case key its locale declares, as for entities. That is
-  8 variants with 13 Hungarian cases each. The cases the templates use today are
+  7 variants with 13 Hungarian cases each. The cases the templates use today are
   `acc`, `ine`, `ins`, `pl`, `poss` and `poss-ine`. No new case key is needed.
 - `canonical` may start with a capital when the word is a proper noun.
   `validateEntityLabelRegistry` in the same file rejects any uppercase today, which
@@ -250,31 +249,35 @@ Removing those is a cleanup that doesn't depend on this plan.
 
 ### Minority references
 
-Five parents are cited with two nouns other than `pont`:
+Five parents are cited with two nouns other than `pont`. Each declares one noun, and
+every reference to its claims takes that noun. No template keeps a second word for
+a parent.
 
-| Parent | Nouns | Likely reading |
+| Parent | Declares | References that change |
 |---|---|---|
-| `definitions.gyuru-test` | `ring-axiom` 34, `axiom` 8 | `axióma` is the short form |
-| `definitions.peano-axiomarendszer` | `axiom` 10, `peano-axiom` 6 | `axióma` is the short form |
-| `theorems.reszcsoport-feltetele` | `property` 9, `condition` 3 | either word fits |
-| `theorems.gyuru-reszbenrendezesenek-tulajdonsagai` | `statement` 10, `property` 2 | strays |
-| `theorems.asszocialtsag-tulajdonsagai` | `property` 7, `statement` 1 | one stray |
+| `definitions.gyuru-test` | `ring-axiom` | 6 that say `axióma` |
+| `definitions.peano-axiomarendszer` | `peano-axiom` | 10 that say `axióma`, all in the definition's own remark and proof |
+| `theorems.reszcsoport-feltetele` | `property` | 3 that say `feltétel` |
+| `theorems.gyuru-reszbenrendezesenek-tulajdonsagai` | `statement` | 1 that says `tulajdonság` |
+| `theorems.asszocialtsag-tulajdonsagai` | `property` | 1 that says `állítás` |
 
-The entity declares the majority noun, with one proposed exception: the Peano
-definition declares `peano-axiom` although `axióma` is used more, because the short
-form can stay a template of its own and the specific word can't. By count 20
-citations are in the minority, and 24 with that exception. Each has three outcomes,
-chosen in a review with the content owner like the `plural-in` one:
+That is 21 references, each an intended change. `minority-references.md`, next to
+this plan, lists all 80 references to these parents' claims with the sentence as it
+renders today and under either noun. `minority-references.cjs` regenerates it from
+a layer 1 dump of the equivalence check.
 
-- take the declared noun, so the text changes and the reference goes into the
-  manifest;
-- keep a template with the word written in. This fits the short form: the three
-  `axiom` templates stay, accepted on any claim, for the 18 citations that say
-  `axióma` about a ring or Peano axiom;
-- become a `text` item, for a one-off.
+After the migration, the sentence around each of the 21 references is read by hand,
+because the new noun may not fit the text as written. A case ending typed after the
+reference can stop matching, as in `a 2. tulajdonsághoz` against `a 2.
+feltételhez`, and nearby words can now repeat or contradict the noun, such as a
+heading that says `1. feltétel: műveleti zártság` under a theorem whose claims are
+now called properties. Where it reads badly, the text is rephrased. Each rephrasing
+is an intended change of its own in the equivalence check, with the page text
+before and after.
 
-The "Likely reading" column is a guess from the counts. Nobody has read the
-sentences yet.
+With this, no reference uses the plain `axiom` word any more, and none of the four
+axiom definitions declares it. So the registry has no `axiom` variant. It can be
+added when a definition needs it.
 
 ### Chains the earlier conversion missed
 
@@ -387,7 +390,7 @@ dropdown itself is editor code.
 
 ### 1. Registry (services)
 
-Add the `claim` entry to the registry file with all 8 variants and 13 cases. The
+Add the `claim` entry to the registry file with all 7 variants and 13 cases. The
 content owner reviews the Hungarian forms before the commit.
 
 The registry code in `packages/content-model/src/entity-labels.ts` treats label
@@ -457,9 +460,8 @@ references (see [Delivery](#delivery)):
   theorems, the `condition` theorem and the four axiom definitions;
 - adds the 19 templates to the collection under reviewed names;
 - rewrites each reference that uses one of the 40 noun templates to the matching
-  new template, when the noun is the parent's declared one;
-- lists the minority references for review and leaves them unchanged until each
-  has a decision;
+  new template. The 21 [minority references](#minority-references) take the
+  declared noun with it, and the script lists them;
 - converts the reviewed places in
   [Chains the earlier conversion missed](#chains-the-earlier-conversion-missed),
   renumbering the later `[n]` tokens of each text as the step 4a conversion did;
@@ -515,7 +517,8 @@ different things. `build.sh` and `layer2.mjs` still come from
 
 The intended changes are:
 
-- the minority references whose review chose the declared noun;
+- the 21 minority references, which take the declared noun, and any text
+  rephrased around them in the manual review;
 - the references whose link boundary moves (see [Templates](#templates));
 - the panel titles of the entities that declare a `claim-label`, checked by rule:
   each title must be the index and the declared noun;
@@ -555,18 +558,24 @@ This ships in 2.0.0 as well. That version doesn't go out without it.
 
 ## Delivery
 
-This work is merged into `references-refactor` in each repo and ships with it, as
-part of the release the display templates plan describes: the editor first, as
-2.0.0, then services and content together after chapter 26 is finalized. It adds
-no release, no freeze and no bypass of its own.
+`references-refactor` is the integration branch for the features that change the
+reference system. This work happens on a branch called `claim-noun-registry` in each
+of the three repos, branched off that repo's `references-refactor`, and is merged
+back into it once the whole plan is implemented. It then ships as part of the
+release the display templates plan describes: the editor first, as 2.0.0, then
+services and content together after chapter 26 is finalized. It adds no release, no
+freeze and no bypass of its own.
 
-- Services: branch `claim-noun-registry` off `references-refactor`, merged back into
-  it when done. One commit per step, with approval before each commit.
-- Content: a branch off the content `references-refactor`, after step 4a, merged
-  back into it. The migration script is repeatable, like the others there.
-- Editor: on the editor's `references-refactor`, before 2.0.0 is released.
-- The rename (steps 1a, 5 and 7) lands on the three branches together. Between
-  those commits, a checkout of one repo can't find the registry in another.
+- Services: `claim-noun-registry`, one commit per step, with approval before each
+  commit.
+- Content: `claim-noun-registry`, branched after step 4a of the display templates
+  plan. The migration script is repeatable, like the others there.
+- Editor: `claim-noun-registry`, merged before 2.0.0 is released.
+- The three branches are merged together. The rename (steps 1a, 5 and 7) moves the
+  registry file, so one repo's `claim-noun-registry` only works against the other
+  two repos' `claim-noun-registry`, not against their `references-refactor`.
+- Backmerge `references-refactor` into `claim-noun-registry` in each repo while the
+  work is in progress, so the final merge is small.
 
 Within the release, the claim noun adds no ordering constraint of its own. Old
 content builds unchanged with the new services, since no entity declares a
@@ -597,10 +606,11 @@ of `references-refactor`.
 | 1 | Is 80 to 60 templates worth a registry entry, a content field and an editor control? | Decided: yes, mostly for what it fixes beyond the count: the panel title, one place for the inflected forms, and words ready for the English locale. |
 | 2 | Default noun | Decided: `statement` for every parent type |
 | 3 | Does the knowledge-base panel title read the registry | Decided: yes |
-| 4 | The minority references | Review one by one. Keep the three `axiom` templates for the short form, and declare `peano-axiom` on the Peano definition. |
-| 5 | Templates whose case ending is inside the link today | Move the boundary and list the change, unless the review prefers `inflect` |
+| 4 | The minority references | Decided: every reference takes the parent's declared noun. Rings declare `ring-axiom`, Peano `peano-axiom`, `reszcsoport-feltetele` `property`, `gyuru-reszbenrendezesenek-tulajdonsagai` `statement`, `asszocialtsag-tulajdonsagai` `property`. |
+| 5 | Templates whose case ending is inside the link today | Decided: move the boundary, so the ending sits outside the link, and list each change as intended |
 | 6 | Does `pont` move into the registry | Decided: no. The word is the same for every claim, so all 34 templates would stay and only the spelling would move, at the cost of five new case keys on every variant. |
 | 7 | Field name | Decided: `claim-label` |
 | 8 | Rename the registry from entity labels to labels | Decided: yes, as part of this work (step 1a) |
 | 9 | Do `fejezet` and `szakasz` become label types too | Decided: no, for the same reason as `pont`. Each type has one word, so no template would go, and the templates keep writing the words. |
 | 10 | Fold `ring-axiom`, `order-axiom`, `peano-axiom` and `group-axiom` into `axiom` | Decided: no. It would reword 47 of the 63 references to an axiom claim, nearly all in files other than the definition's own, where `a 3. axióma` no longer says which set is meant. It removes no template beyond what the registry already merges, only four variants. |
+| 11 | Does the plain `axiom` variant stay in the registry | Decided: no. After decision 4 nothing declares it and no reference uses it, so `claim` has seven variants. |
