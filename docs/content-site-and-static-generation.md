@@ -475,8 +475,20 @@ expression reads a field of the target's context, such as `target.index`,
 target type, and `TEMPLATE_CONTEXT_SHAPES` beside it
 says which fields each type has, so the load-time check rejects a field the accepted
 types don't have, an unknown builtin, a wrong number of arguments, a case key no locale
-declares in `lib/i18n/entity-labels.json`, and more than one link. A text with no
-`{...}` is a valid template, for a phrase that repeats.
+declares in the label registry `lib/i18n/labels.json`, and more than one link. A text
+with no `{...}` is a valid template, for a phrase that repeats.
+
+A label has the same shape wherever it appears: `base`, `suffix` and `inflect` take
+it, and `.canonical` reads its word. The registry holds the words of each label type:
+the knowledge-base entity types and `claim` (`LABEL_TYPES` in
+`packages/content-model/src/labels.ts`). An entity's `target.label` is its type's word,
+in the variant its `label` field names or the type's default. A claim's `target.label`
+is its owner's claim noun: the `claim` variant the owning definition, theorem or remark
+names in `claim-label`, or the type's default, `statement` (`állítás`) in Hungarian.
+The loader rejects a `claim-label` on a proof and one that isn't a `claim` variant of
+the entity's locale (`readClaimLabel` in `lib/content/loader.ts`). The knowledge-base
+claim panel is titled with the same noun after the claim's number (`kbClaimTitle` in
+`lib/content/graph.ts`).
 
 A `list` renders several targets with one template:
 
@@ -539,7 +551,7 @@ decoding and sentence-start rule, the context of
 each target type, the group keys and the resolution of a reference to segments. Its
 one dependency is the sibling package `@youproof.org/content-model`
 (`packages/content-model`), which holds the fully qualified name grammar, the parsed
-reference target, the entity label registry check and lookups, the locale list reader,
+reference target, the label registry check and lookups, the locale list reader,
 and the numbering and reading order: chapter and section numbers, where each entity is
 embedded and its chapter-scoped number (`buildEmbedding`), and the content positions.
 Neither has a third-party runtime dependency or reads a file: both take parsed data.

@@ -246,15 +246,17 @@ names a template of the locale of the file it is written in. Two rules follow:
   translating its text.
 
 The case keys a template inflects a label with (`base`, `suffix`, `inflect`) come from
-the entity label registry, `lib/i18n/entity-labels.json`, which
-`lib/i18n/entity-labels.ts` checks with `validateEntityLabelRegistry` from
-`packages/content-model` when it loads. The load-time check of a template accepts
+the label registry, `lib/i18n/labels.json`, which `lib/i18n/labels.ts` checks with
+`validateLabelRegistry` from `packages/content-model` when it loads. The registry holds
+each locale's words for the knowledge-base entity types and for a claim, the claim
+nouns a `claim-label` names. The load-time check of a template accepts
 a case key that any locale declares. When a reference resolves, the key must exist on
 the target's label in the target's own locale, or the build fails. So besides its
-`locales.json` entry, a new locale needs an entry in the label registry and a
-collection file in the content repo before its references render. The engine needs
-no change unless the locale needs a builtin it lacks. The builtins are code in
-`packages/display-templates`, and `the` returns the Hungarian definite article.
+`locales.json` entry, a new locale needs an entry in the label registry, with a word
+for every label type, and a collection file in the content repo before its references
+render. The engine needs no change unless the locale needs a builtin it lacks. The
+builtins are code in `packages/display-templates`, and `the` returns the Hungarian
+definite article.
 [Content site & static generation](content-site-and-static-generation.md#references)
 describes the reference and template formats.
 
@@ -417,10 +419,10 @@ the zone rule ships) — starting at `/` would traverse nothing.
     of a reference to segments.
   - `@youproof.org/content-model` (`packages/content-model`), content addressing,
     labels and structure: the fully qualified name grammar, the parsed reference
-    target, the entity label registry types, check and lookups, the locale list
+    target, the label registry types, check and lookups, the locale list
     reader, and the chapter, section and entity numbering and reading order over a
     plain-data outline of the content.
-    `locales.json` and `entity-labels.json` stay in `apps/website/lib/i18n` as data.
+    `locales.json` and `labels.json` stay in `apps/website/lib/i18n` as data.
 
   Both are pure functions over parsed data with no third-party runtime dependencies.
   A third package, `@youproof.org/content-checker` (`packages/content-checker`),
