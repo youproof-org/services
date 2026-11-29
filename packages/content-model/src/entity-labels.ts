@@ -1,9 +1,12 @@
 /**
- * The word for each KB entity type, per locale, and its inflected forms. An entity
- * names one of its type's variants (a theorem can be a `lemma`), or gets the
- * type's `default`. Variant keys are language-independent; each locale declares
- * the case keys it inflects for, and every variant in that locale defines exactly
- * those, so a display template's case is valid for any target in the locale.
+ * The word for each label type, per locale, and its inflected forms. The label
+ * types are the KB entity types plus `claim`, the word for a claim, which is not a
+ * KB entity. An entity names one of its type's variants (a theorem can be a
+ * `lemma`), or gets the type's `default`. A canonical word is lowercase except for
+ * a leading capital on a proper noun. Variant keys are language-independent; each
+ * locale declares the case keys it inflects for, and every variant in that locale
+ * defines exactly those, so a display template's case is valid for any target in
+ * the locale.
  *
  * The registry is data (the website's lib/i18n/entity-labels.json); everything here
  * takes it parsed, so a reader can load it from wherever it lives.
@@ -11,6 +14,9 @@
 
 export const KB_ENTITY_TYPES = ['definition', 'theorem', 'proof', 'remark'] as const
 export type KbEntityType = (typeof KB_ENTITY_TYPES)[number]
+
+export const LABEL_TYPES = [...KB_ENTITY_TYPES, 'claim'] as const
+export type LabelTypeName = (typeof LABEL_TYPES)[number]
 
 export const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
@@ -34,7 +40,7 @@ export interface EntityLabelType {
   variants: Record<string, EntityLabelVariant>
 }
 
-export type EntityLabelLocale = { cases: string[] } & Record<KbEntityType, EntityLabelType>
+export type EntityLabelLocale = { cases: string[] } & Record<LabelTypeName, EntityLabelType>
 
 export type EntityLabelRegistry = Record<string, EntityLabelLocale>
 
@@ -53,7 +59,7 @@ export function validateEntityLabelRegistry(registry: EntityLabelRegistry, local
       if (!KEBAB_CASE.test(key)) errors.push(`${locale}: case key '${key}' is not kebab-case`)
     }
     if (new Set(declared).size !== declared.length) errors.push(`${locale}: 'cases' lists a key twice`)
-    for (const type of KB_ENTITY_TYPES) {
+    for (const type of LABEL_TYPES) {
       const labelType = entry[type]
       if (!labelType) {
         errors.push(`${locale}.${type}: missing`)
@@ -67,8 +73,8 @@ export function validateEntityLabelRegistry(registry: EntityLabelRegistry, local
         const where = `${locale}.${type}.${name}`
         if (!KEBAB_CASE.test(name)) errors.push(`${where}: variant key is not kebab-case`)
         if (!variant.canonical) errors.push(`${where}: no canonical word`)
-        else if (variant.canonical !== variant.canonical.toLowerCase()) {
-          errors.push(`${where}: canonical '${variant.canonical}' is not lowercase`)
+        else if (!isLowercaseAfterFirstLetter(variant.canonical)) {
+          errors.push(`${where}: canonical '${variant.canonical}' is not lowercase after its first letter`)
         }
         const defined = Object.keys(variant.cases ?? {})
         for (const key of declared) {
@@ -84,6 +90,11 @@ export function validateEntityLabelRegistry(registry: EntityLabelRegistry, local
   return errors
 }
 
+function isLowercaseAfterFirstLetter(word: string): boolean {
+  const rest = word.slice(1)
+  return rest === rest.toLowerCase()
+}
+
 function localeEntry(registry: EntityLabelRegistry, locale: string): EntityLabelLocale {
   const entry = registry[locale]
   if (!entry) throw new Error(`No entity labels for locale '${locale}'`)
@@ -92,10 +103,10 @@ function localeEntry(registry: EntityLabelRegistry, locale: string): EntityLabel
 
 function labelType(registry: EntityLabelRegistry, locale: string, type: string): EntityLabelType {
   const entry = localeEntry(registry, locale)
-  if (!(KB_ENTITY_TYPES as readonly string[]).includes(type)) {
-    throw new Error(`'${type}' is not a KB entity type`)
+  if (!(LABEL_TYPES as readonly string[]).includes(type)) {
+    throw new Error(`'${type}' is not a label type`)
   }
-  return entry[type as KbEntityType]
+  return entry[type as LabelTypeName]
 }
 
 /** The case keys a locale's display templates may name in `base` and `suffix`. */

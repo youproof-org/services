@@ -10,7 +10,7 @@ const {
   entityLabels,
   entityLabelCases,
   entityLabelVariants,
-  KB_ENTITY_TYPES,
+  LABEL_TYPES,
 } = labelsModule.default ?? labelsModule
 
 test('a type without a named variant gets its default word', () => {
@@ -33,13 +33,13 @@ test('an unknown variant throws instead of falling back to the default', () => {
 })
 
 test('an unknown type or locale throws', () => {
-  assert.throws(() => entityLabels('hu', 'chapter'), /'chapter' is not a KB entity type/)
+  assert.throws(() => entityLabels('hu', 'chapter'), /'chapter' is not a label type/)
   assert.throws(() => entityLabels('xx', 'theorem'), /No entity labels for locale 'xx'/)
 })
 
 test('every variant in a locale defines exactly the cases the locale declares', () => {
   const cases = [...entityLabelCases('hu')].sort()
-  for (const type of KB_ENTITY_TYPES) {
+  for (const type of LABEL_TYPES) {
     for (const variant of entityLabelVariants('hu', type)) {
       assert.deepEqual(Object.keys(entityLabels('hu', type, variant).cases).sort(), cases, `${type}.${variant}`)
     }
@@ -48,6 +48,17 @@ test('every variant in a locale defines exactly the cases the locale declares', 
 
 test('the theorem variants are the three words the content uses', () => {
   assert.deepEqual([...entityLabelVariants('hu', 'theorem')].sort(), ['corollary', 'lemma', 'theorem'])
+})
+
+test('a claim gets the word its entity names, and statement by default', () => {
+  assert.equal(entityLabels('hu', 'claim').canonical, 'állítás')
+  const ringAxiom = entityLabels('hu', 'claim', 'ring-axiom')
+  assert.equal(ringAxiom.canonical, 'gyűrűaxióma')
+  assert.deepEqual(ringAxiom.cases.acc, { base: 'gyűrűaxiómá', suffix: 't' })
+  assert.equal(entityLabels('hu', 'claim', 'peano-axiom').canonical, 'Peano-axióma')
+  assert.deepEqual([...entityLabelVariants('hu', 'claim')].sort(), [
+    'condition', 'group-axiom', 'order-axiom', 'peano-axiom', 'property', 'ring-axiom', 'statement',
+  ])
 })
 
 test('the shipped registry passes', () => {

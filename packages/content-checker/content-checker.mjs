@@ -2743,6 +2743,7 @@ function parseRefTarget(raw, where) {
 
 // ../content-model/src/entity-labels.ts
 var KB_ENTITY_TYPES = ["definition", "theorem", "proof", "remark"];
+var LABEL_TYPES = [...KB_ENTITY_TYPES, "claim"];
 var KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 function localeEntry(registry, locale) {
   const entry = registry[locale];

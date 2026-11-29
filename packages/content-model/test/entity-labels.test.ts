@@ -32,6 +32,7 @@ function registry(keys = ['ine', 'acc']): EntityLabelRegistry {
       theorem: oneVariantType('theorem', 'tétel', keys),
       proof: oneVariantType('proof', 'bizonyítás', keys),
       remark: oneVariantType('remark', 'megjegyzés', keys),
+      claim: oneVariantType('statement', 'állítás', keys),
     },
   }
 }
@@ -75,12 +76,36 @@ test('a variant defining an undeclared case is an error', () => {
   ])
 })
 
-test('a canonical word that is not lowercase is an error', () => {
+test('a canonical word may start with a capital', () => {
   const r = registry()
-  r.hu.proof.variants.proof.canonical = 'Bizonyítás'
+  r.hu.claim.variants['peano-axiom'] = variant('Peano-axióma', ['ine', 'acc'])
+  assert.deepEqual(validateEntityLabelRegistry(r, ['hu']), [])
+})
+
+test('a capital after the first letter of a canonical word is an error', () => {
+  const r = registry()
+  r.hu.proof.variants.proof.canonical = 'biZonyítás'
+  r.hu.claim.variants['peano-axiom'] = variant('Peano-Axióma', ['ine', 'acc'])
   assert.deepEqual(validateEntityLabelRegistry(r, ['hu']), [
-    "hu.proof.proof: canonical 'Bizonyítás' is not lowercase",
+    "hu.proof.proof: canonical 'biZonyítás' is not lowercase after its first letter",
+    "hu.claim.peano-axiom: canonical 'Peano-Axióma' is not lowercase after its first letter",
   ])
+})
+
+test('the claim type is checked like an entity type', () => {
+  const missingDefault = registry()
+  missingDefault.hu.claim.default = 'property'
+  assert.deepEqual(validateEntityLabelRegistry(missingDefault, ['hu']), [
+    "hu.claim: default 'property' is not one of its variants",
+  ])
+
+  const missingCase = registry()
+  delete missingCase.hu.claim.variants.statement.cases.ine
+  assert.deepEqual(validateEntityLabelRegistry(missingCase, ['hu']), ["hu.claim.statement: missing case 'ine'"])
+
+  const missingType = registry() as Record<string, Partial<EntityLabelRegistry[string]>>
+  delete missingType.hu.claim
+  assert.deepEqual(validateEntityLabelRegistry(missingType as EntityLabelRegistry, ['hu']), ['hu.claim: missing'])
 })
 
 test('a missing type or an unconfigured locale is an error', () => {
@@ -113,6 +138,14 @@ test('a type without a named variant gets its default word, and a named variant 
   assert.equal(entityLabelVariant(r, 'hu', 'theorem', 'lemma'), 'lemma')
 })
 
+test('a claim gets its default word, or the variant its entity names', () => {
+  const r = registry()
+  r.hu.claim.variants['ring-axiom'] = variant('gyűrűaxióma', ['ine', 'acc'])
+  assert.equal(entityLabels(r, 'hu', 'claim').canonical, 'állítás')
+  assert.equal(entityLabels(r, 'hu', 'claim', 'ring-axiom').canonical, 'gyűrűaxióma')
+  assert.deepEqual(entityLabelVariants(r, 'hu', 'claim'), ['statement', 'ring-axiom'])
+})
+
 test('the cases and variants are read from the registry', () => {
   const r = withLemma()
   assert.deepEqual(entityLabelCases(r, 'hu'), ['ine', 'acc'])
@@ -122,6 +155,6 @@ test('the cases and variants are read from the registry', () => {
 test('an unknown variant, type or locale throws instead of falling back', () => {
   const r = withLemma()
   assert.throws(() => entityLabels(r, 'hu', 'theorem', 'lema'), /'lema' is not a theorem label in 'hu'\. Known: theorem, lemma/)
-  assert.throws(() => entityLabels(r, 'hu', 'chapter'), /'chapter' is not a KB entity type/)
+  assert.throws(() => entityLabels(r, 'hu', 'chapter'), /'chapter' is not a label type/)
   assert.throws(() => entityLabelCases(r, 'xx'), /No entity labels for locale 'xx'/)
 })

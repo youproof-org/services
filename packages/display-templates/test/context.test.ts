@@ -41,6 +41,7 @@ const labels: EntityLabelRegistry = {
     theorem: labelType('tétel', { lemma: 'lemma' }),
     proof: labelType('bizonyítás'),
     remark: labelType('megjegyzés'),
+    claim: labelType('állítás'),
   },
 }
 

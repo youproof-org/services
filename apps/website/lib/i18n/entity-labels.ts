@@ -11,13 +11,14 @@ import {
 import registryData from './entity-labels.json'
 import { LOCALES } from './config'
 
-export { KB_ENTITY_TYPES, KEBAB_CASE, validateEntityLabelRegistry } from '@youproof.org/content-model'
+export { KB_ENTITY_TYPES, KEBAB_CASE, LABEL_TYPES, validateEntityLabelRegistry } from '@youproof.org/content-model'
 export type {
   EntityLabelLocale,
   EntityLabelRegistry,
   EntityLabelType,
   EntityLabelVariant,
   KbEntityType,
+  LabelTypeName,
 } from '@youproof.org/content-model'
 
 /** The parsed and validated label registry, for the shared code that takes it as data. */

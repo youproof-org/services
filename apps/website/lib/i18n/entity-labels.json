@@ -128,6 +128,137 @@
           }
         }
       }
+    },
+    "claim": {
+      "default": "statement",
+      "variants": {
+        "statement": {
+          "canonical": "állítás",
+          "cases": {
+            "ine":      { "base": "állítás",  "suffix": "ban" },
+            "ela":      { "base": "állítás",  "suffix": "ból" },
+            "acc":      { "base": "állítás",  "suffix": "t" },
+            "all":      { "base": "állítás",  "suffix": "hoz" },
+            "dat":      { "base": "állítás",  "suffix": "nak" },
+            "sub":      { "base": "állítás",  "suffix": "ra" },
+            "ins":      { "base": "állítás",  "suffix": "sal" },
+            "pl":       { "base": "állítás",  "suffix": "ok" },
+            "pl-ine":   { "base": "állítás",  "suffix": "okban" },
+            "poss":     { "base": "állítás",  "suffix": "a" },
+            "poss-dat": { "base": "állítás",  "suffix": "ának" },
+            "poss-ine": { "base": "állítás",  "suffix": "ában" },
+            "poss-ela": { "base": "állítás",  "suffix": "ából" }
+          }
+        },
+        "property": {
+          "canonical": "tulajdonság",
+          "cases": {
+            "ine":      { "base": "tulajdonság",  "suffix": "ban" },
+            "ela":      { "base": "tulajdonság",  "suffix": "ból" },
+            "acc":      { "base": "tulajdonság",  "suffix": "ot" },
+            "all":      { "base": "tulajdonság",  "suffix": "hoz" },
+            "dat":      { "base": "tulajdonság",  "suffix": "nak" },
+            "sub":      { "base": "tulajdonság",  "suffix": "ra" },
+            "ins":      { "base": "tulajdonság",  "suffix": "gal" },
+            "pl":       { "base": "tulajdonság",  "suffix": "ok" },
+            "pl-ine":   { "base": "tulajdonság",  "suffix": "okban" },
+            "poss":     { "base": "tulajdonság",  "suffix": "a" },
+            "poss-dat": { "base": "tulajdonság",  "suffix": "ának" },
+            "poss-ine": { "base": "tulajdonság",  "suffix": "ában" },
+            "poss-ela": { "base": "tulajdonság",  "suffix": "ából" }
+          }
+        },
+        "condition": {
+          "canonical": "feltétel",
+          "cases": {
+            "ine":      { "base": "feltétel",  "suffix": "ben" },
+            "ela":      { "base": "feltétel",  "suffix": "ből" },
+            "acc":      { "base": "feltétel",  "suffix": "t" },
+            "all":      { "base": "feltétel",  "suffix": "hez" },
+            "dat":      { "base": "feltétel",  "suffix": "nek" },
+            "sub":      { "base": "feltétel",  "suffix": "re" },
+            "ins":      { "base": "feltétel",  "suffix": "lel" },
+            "pl":       { "base": "feltétel",  "suffix": "ek" },
+            "pl-ine":   { "base": "feltétel",  "suffix": "ekben" },
+            "poss":     { "base": "feltétel",  "suffix": "e" },
+            "poss-dat": { "base": "feltétel",  "suffix": "ének" },
+            "poss-ine": { "base": "feltétel",  "suffix": "ében" },
+            "poss-ela": { "base": "feltétel",  "suffix": "éből" }
+          }
+        },
+        "ring-axiom": {
+          "canonical": "gyűrűaxióma",
+          "cases": {
+            "ine":      { "base": "gyűrűaxiómá",  "suffix": "ban" },
+            "ela":      { "base": "gyűrűaxiómá",  "suffix": "ból" },
+            "acc":      { "base": "gyűrűaxiómá",  "suffix": "t" },
+            "all":      { "base": "gyűrűaxiómá",  "suffix": "hoz" },
+            "dat":      { "base": "gyűrűaxiómá",  "suffix": "nak" },
+            "sub":      { "base": "gyűrűaxiómá",  "suffix": "ra" },
+            "ins":      { "base": "gyűrűaxiómá",  "suffix": "val" },
+            "pl":       { "base": "gyűrűaxiómá",  "suffix": "k" },
+            "pl-ine":   { "base": "gyűrűaxiómá",  "suffix": "kban" },
+            "poss":     { "base": "gyűrűaxiómá",  "suffix": "ja" },
+            "poss-dat": { "base": "gyűrűaxiómá",  "suffix": "jának" },
+            "poss-ine": { "base": "gyűrűaxiómá",  "suffix": "jában" },
+            "poss-ela": { "base": "gyűrűaxiómá",  "suffix": "jából" }
+          }
+        },
+        "group-axiom": {
+          "canonical": "csoportaxióma",
+          "cases": {
+            "ine":      { "base": "csoportaxiómá",  "suffix": "ban" },
+            "ela":      { "base": "csoportaxiómá",  "suffix": "ból" },
+            "acc":      { "base": "csoportaxiómá",  "suffix": "t" },
+            "all":      { "base": "csoportaxiómá",  "suffix": "hoz" },
+            "dat":      { "base": "csoportaxiómá",  "suffix": "nak" },
+            "sub":      { "base": "csoportaxiómá",  "suffix": "ra" },
+            "ins":      { "base": "csoportaxiómá",  "suffix": "val" },
+            "pl":       { "base": "csoportaxiómá",  "suffix": "k" },
+            "pl-ine":   { "base": "csoportaxiómá",  "suffix": "kban" },
+            "poss":     { "base": "csoportaxiómá",  "suffix": "ja" },
+            "poss-dat": { "base": "csoportaxiómá",  "suffix": "jának" },
+            "poss-ine": { "base": "csoportaxiómá",  "suffix": "jában" },
+            "poss-ela": { "base": "csoportaxiómá",  "suffix": "jából" }
+          }
+        },
+        "order-axiom": {
+          "canonical": "rendezési axióma",
+          "cases": {
+            "ine":      { "base": "rendezési axiómá",  "suffix": "ban" },
+            "ela":      { "base": "rendezési axiómá",  "suffix": "ból" },
+            "acc":      { "base": "rendezési axiómá",  "suffix": "t" },
+            "all":      { "base": "rendezési axiómá",  "suffix": "hoz" },
+            "dat":      { "base": "rendezési axiómá",  "suffix": "nak" },
+            "sub":      { "base": "rendezési axiómá",  "suffix": "ra" },
+            "ins":      { "base": "rendezési axiómá",  "suffix": "val" },
+            "pl":       { "base": "rendezési axiómá",  "suffix": "k" },
+            "pl-ine":   { "base": "rendezési axiómá",  "suffix": "kban" },
+            "poss":     { "base": "rendezési axiómá",  "suffix": "ja" },
+            "poss-dat": { "base": "rendezési axiómá",  "suffix": "jának" },
+            "poss-ine": { "base": "rendezési axiómá",  "suffix": "jában" },
+            "poss-ela": { "base": "rendezési axiómá",  "suffix": "jából" }
+          }
+        },
+        "peano-axiom": {
+          "canonical": "Peano-axióma",
+          "cases": {
+            "ine":      { "base": "Peano-axiómá",  "suffix": "ban" },
+            "ela":      { "base": "Peano-axiómá",  "suffix": "ból" },
+            "acc":      { "base": "Peano-axiómá",  "suffix": "t" },
+            "all":      { "base": "Peano-axiómá",  "suffix": "hoz" },
+            "dat":      { "base": "Peano-axiómá",  "suffix": "nak" },
+            "sub":      { "base": "Peano-axiómá",  "suffix": "ra" },
+            "ins":      { "base": "Peano-axiómá",  "suffix": "val" },
+            "pl":       { "base": "Peano-axiómá",  "suffix": "k" },
+            "pl-ine":   { "base": "Peano-axiómá",  "suffix": "kban" },
+            "poss":     { "base": "Peano-axiómá",  "suffix": "ja" },
+            "poss-dat": { "base": "Peano-axiómá",  "suffix": "jának" },
+            "poss-ine": { "base": "Peano-axiómá",  "suffix": "jában" },
+            "poss-ela": { "base": "Peano-axiómá",  "suffix": "jából" }
+          }
+        }
+      }
     }
   }
 }
