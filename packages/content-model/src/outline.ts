@@ -1,5 +1,5 @@
 import { fqnJoin } from './fqn'
-import type { KbEntityType } from './entity-labels'
+import type { KbEntityType } from './labels'
 import { buildEmbedding, chapterIndexLabel, sectionIndexLabel, type Embedding } from './numbering'
 import { buildContentPositions } from './positions'
 

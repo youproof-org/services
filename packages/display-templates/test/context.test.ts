@@ -6,8 +6,8 @@ import assert from 'node:assert/strict'
 import {
   indexContent,
   parseRefTarget,
-  type EntityLabelRegistry,
-  type EntityLabelType,
+  type LabelRegistry,
+  type LabelType,
   type OutlineBlock,
   type OutlineEntity,
   type RefTarget,
@@ -27,14 +27,14 @@ import {
   type ReferenceDisplayOptions,
 } from '../src/index'
 
-const labelType = (canonical: string, variants: Record<string, string> = {}): EntityLabelType => ({
+const labelType = (canonical: string, variants: Record<string, string> = {}): LabelType => ({
   default: 'main',
   variants: Object.fromEntries(
     Object.entries({ main: canonical, ...variants }).map(([key, word]) => [key, { canonical: word, cases: { ine: { base: word, suffix: 'ban' } } }]),
   ),
 })
 
-const labels: EntityLabelRegistry = {
+const registry: LabelRegistry = {
   hu: {
     cases: ['ine'],
     definition: labelType('definíció'),
@@ -83,7 +83,7 @@ const content = indexContent({
 })
 
 const target = (fqn: string): RefTarget => parseRefTarget(fqn, 'test')
-const context = (fqn: string) => buildContext(target(fqn), content, labels)
+const context = (fqn: string) => buildContext(target(fqn), content, registry)
 
 function shapeOf(value: ContextValue): unknown {
   if (typeof value === 'string') return 'text'
@@ -141,10 +141,10 @@ test('a target the content does not hold, a part and a URL have no context', () 
 })
 
 test('group keys name the type, the owning entity of a claim and the label variant of an entity', () => {
-  assert.deepEqual(groupKeys(target('theorems.l'), content, labels), { type: 'theorem', label: 'theorem:lemma' })
-  assert.deepEqual(groupKeys(target('theorems.t'), content, labels), { type: 'theorem', label: 'theorem:main' })
-  assert.deepEqual(groupKeys(target('definitions.d.claims.c1'), content, labels), { type: 'claim', parent: 'definitions.d' })
-  assert.deepEqual(groupKeys(target('https://example.org'), content, labels), {})
+  assert.deepEqual(groupKeys(target('theorems.l'), content, registry), { type: 'theorem', label: 'theorem:lemma' })
+  assert.deepEqual(groupKeys(target('theorems.t'), content, registry), { type: 'theorem', label: 'theorem:main' })
+  assert.deepEqual(groupKeys(target('definitions.d.claims.c1'), content, registry), { type: 'claim', parent: 'definitions.d' })
+  assert.deepEqual(groupKeys(target('https://example.org'), content, registry), {})
 })
 
 const single = (name: string, template: string): DisplayTemplate => ({ name, targets: ['definition', 'theorem'], kind: 'single', template })
@@ -168,7 +168,7 @@ const templates: DisplayTemplateCollection = {
   }),
 }
 
-const options: ReferenceDisplayOptions = { locale: 'hu', templates, content, labels }
+const options: ReferenceDisplayOptions = { locale: 'hu', templates, content, registry }
 
 function bracketed(segments: DisplaySegment<RefTarget>[] | undefined): string | undefined {
   return segments?.map((s) => (s.kind === 'link' ? `[${s.text}]` : s.text)).join('')

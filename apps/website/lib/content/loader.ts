@@ -3,7 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import yaml from 'js-yaml'
 import { DEFAULT_LOCALE, LOCALES } from '@/lib/i18n/config'
-import { entityLabelCases, entityLabelVariants } from '@/lib/i18n/entity-labels'
+import { labelCases, labelVariants } from '@/lib/i18n/labels'
 import {
   fileReferenceTexts,
   readDisplayTemplateCollection,
@@ -211,7 +211,7 @@ function readLabel(raw: Record<string, unknown>, type: string, locale: string): 
     formatError(`'labels' is no longer supported. Name a variant with 'label', or omit it for the ${type} default.`)
   }
   if (raw.label === undefined) return undefined
-  const variants = entityLabelVariants(locale, type)
+  const variants = labelVariants(locale, type)
   if (typeof raw.label !== 'string' || !variants.includes(raw.label)) {
     formatError(`label '${String(raw.label)}' is not a ${type} label in '${locale}'. Known: ${variants.join(', ')}`)
   }
@@ -661,7 +661,7 @@ export function loadDisplayTemplateCollections(contentDir: string): Record<strin
   return collections
 }
 
-const LOCALE_CASES = Object.fromEntries(LOCALES.map((locale) => [locale, entityLabelCases(locale)]))
+const LOCALE_CASES = Object.fromEntries(LOCALES.map((locale) => [locale, labelCases(locale)]))
 
 /** Reads one locale's collection and reports every invalid template in it at once. */
 export function loadDisplayTemplates(filePath: string): DisplayTemplateCollection {

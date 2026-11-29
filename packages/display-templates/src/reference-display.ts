@@ -1,8 +1,8 @@
 import {
-  entityLabelCases,
+  labelCases,
   refTargetKey,
   type ContentIndex,
-  type EntityLabelRegistry,
+  type LabelRegistry,
   type RefTarget,
 } from '@youproof.org/content-model'
 import { buildContext, groupKeys } from './context'
@@ -19,7 +19,7 @@ export interface ReferenceDisplayOptions {
   /** That locale's display template collection, or undefined when it has none. */
   templates: DisplayTemplateCollection | undefined
   content: ContentIndex
-  labels: EntityLabelRegistry
+  registry: LabelRegistry
 }
 
 /** A resolved reference, or why it can't be rendered. */
@@ -56,20 +56,20 @@ export function resolveReference(item: ReferenceItem, options: ReferenceDisplayO
 
 function displaySegments(item: ReferenceItem, options: ReferenceDisplayOptions): ReferenceDisplay {
   if (item.display === undefined) return { segments: linkSegments(item.text ?? '', item.targets[0]) }
-  const { locale, content, labels } = options
+  const { locale, content, registry } = options
   const template = options.templates?.[item.display]
   if (!template) return { error: `'${item.display}' is not a display template in '${locale}'.` }
   const members: ListMember<RefTarget>[] = []
   for (const target of item.targets) {
     const key = refTargetKey(target)
-    const context = buildContext(target, content, labels)
+    const context = buildContext(target, content, registry)
     if (!context) return { error: `'${key}' is not in the content graph.` }
     members.push({
       target,
       key,
       context,
       position: content.positions.get(key) ?? Number.MAX_SAFE_INTEGER,
-      groups: groupKeys(target, content, labels),
+      groups: groupKeys(target, content, registry),
     })
   }
   try {
@@ -78,7 +78,7 @@ function displaySegments(item: ReferenceItem, options: ReferenceDisplayOptions):
     if (err instanceof DisplayListError) return { error: `template '${item.display}': ${err.message}.` }
     if (!(err instanceof TemplateCaseError)) throw err
     const caseLocale = item.targets.map((target) => targetLabelLocale(target, content)).find(Boolean)
-    const declared = caseLocale ? ` '${caseLocale}' declares: ${entityLabelCases(labels, caseLocale).join(', ')}.` : ''
+    const declared = caseLocale ? ` '${caseLocale}' declares: ${labelCases(registry, caseLocale).join(', ')}.` : ''
     return { error: `${err.message}.${declared}` }
   }
 }

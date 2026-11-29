@@ -1,13 +1,13 @@
 import yaml from 'js-yaml'
 import {
-  entityLabelCases,
+  labelCases,
   isExternalTarget,
   isPathTarget,
   KB_ENTITY_TYPES,
   localeCodes,
   parseRefTarget,
   refTargetKey,
-  type EntityLabelRegistry,
+  type LabelRegistry,
 } from '@youproof.org/content-model'
 import {
   fileReferenceTexts,
@@ -53,9 +53,9 @@ export function parseYaml(source: string): { doc: unknown } | { error: YamlProbl
   }
 }
 
-/** The case keys each configured locale declares in the parsed entity label registry, as the build reads them. Throws for a locale the registry lacks. */
-export function localeCases(registry: EntityLabelRegistry): LocaleCases {
-  return Object.fromEntries(LOCALES.map((locale) => [locale, entityLabelCases(registry, locale)]))
+/** The case keys each configured locale declares in the parsed label registry, as the build reads them. Throws for a locale the registry lacks. */
+export function localeCases(registry: LabelRegistry): LocaleCases {
+  return Object.fromEntries(LOCALES.map((locale) => [locale, labelCases(registry, locale)]))
 }
 
 /** Read and check one locale's display template collection from its parsed YAML. */

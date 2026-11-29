@@ -1,17 +1,17 @@
 import {
-  entityLabels,
-  entityLabelVariant,
+  labels,
+  labelVariant,
   KB_ENTITY_TYPES,
   type ContentIndex,
-  type EntityLabelRegistry,
+  type LabelRegistry,
   type OutlineEntity,
   type RefTarget,
 } from '@youproof.org/content-model'
 import type { ListMember } from './resolve'
 import type { ContextObject, DisplayTemplateGroupBy, TemplateContext } from './types'
 
-function labelContext(labels: EntityLabelRegistry, entity: OutlineEntity): ContextObject {
-  return entityLabels(labels, entity.locale, entity.type, entity.label) as unknown as ContextObject
+function labelContext(registry: LabelRegistry, entity: OutlineEntity): ContextObject {
+  return labels(registry, entity.locale, entity.type, entity.label) as unknown as ContextObject
 }
 
 /**
@@ -19,7 +19,7 @@ function labelContext(labels: EntityLabelRegistry, entity: OutlineEntity): Conte
  * declares. Null when the content doesn't hold the target, or when nothing renders
  * its type (a part, or an external URL).
  */
-export function buildContext(target: RefTarget, content: ContentIndex, labels: EntityLabelRegistry): TemplateContext | null {
+export function buildContext(target: RefTarget, content: ContentIndex, registry: LabelRegistry): TemplateContext | null {
   if (target.type === 'book') {
     const book = content.books.get(target.fqn)
     if (!book) return null
@@ -57,7 +57,7 @@ export function buildContext(target: RefTarget, content: ContentIndex, labels: E
         type: 'claim',
         parent: {
           index: content.embedding.get(target.parentFqn)?.index ?? '',
-          label: labelContext(labels, parent),
+          label: labelContext(registry, parent),
         },
       },
     }
@@ -72,7 +72,7 @@ export function buildContext(target: RefTarget, content: ContentIndex, labels: E
         name: target.name,
         parent: {
           index: content.embedding.get(target.parentFqn)?.index ?? '',
-          label: labelContext(labels, parent),
+          label: labelContext(registry, parent),
         },
       },
     }
@@ -92,7 +92,7 @@ export function buildContext(target: RefTarget, content: ContentIndex, labels: E
         type: target.type,
         name: target.name,
         title: entity.title ?? '',
-        label: labelContext(labels, entity),
+        label: labelContext(registry, entity),
         index: content.embedding.get(target.fqn)?.index ?? '',
       },
     }
@@ -102,11 +102,11 @@ export function buildContext(target: RefTarget, content: ContentIndex, labels: E
 }
 
 /** What a target shares with the other members of its group, for each `group-by` it supports. */
-export function groupKeys(target: RefTarget, content: ContentIndex, labels: EntityLabelRegistry): ListMember<RefTarget>['groups'] {
+export function groupKeys(target: RefTarget, content: ContentIndex, registry: LabelRegistry): ListMember<RefTarget>['groups'] {
   if (target.type === 'external') return {}
   const groups: Partial<Record<DisplayTemplateGroupBy, string>> = { type: target.type }
   if (target.type === 'claim') groups.parent = target.parentFqn
   const entity = (KB_ENTITY_TYPES as readonly string[]).includes(target.type) ? content.entities.get(target.fqn) : undefined
-  if (entity) groups.label = `${entity.type}:${entityLabelVariant(labels, entity.locale, entity.type, entity.label)}`
+  if (entity) groups.label = `${entity.type}:${labelVariant(registry, entity.locale, entity.type, entity.label)}`
   return groups
 }

@@ -175,10 +175,10 @@ export type {
 export type DisplayTemplateCollections = Record<string, DisplayTemplateCollection>
 
 // ---------------------------------------------------------------------------
-// Entity labels
+// Labels
 // ---------------------------------------------------------------------------
 
-export type { EntityLabels, InflectedForm } from '@youproof.org/content-model'
+export type { Labels, InflectedForm } from '@youproof.org/content-model'
 
 // ---------------------------------------------------------------------------
 // Term definitions

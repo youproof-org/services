@@ -1,6 +1,6 @@
 export * from './fqn'
 export * from './ref-target'
-export * from './entity-labels'
+export * from './labels'
 export * from './locales'
 export * from './outline'
 export * from './numbering'

@@ -8,7 +8,7 @@
  * defines exactly those, so a display template's case is valid for any target in
  * the locale.
  *
- * The registry is data (the website's lib/i18n/entity-labels.json); everything here
+ * The registry is data (the website's lib/i18n/labels.json); everything here
  * takes it parsed, so a reader can load it from wherever it lives.
  */
 
@@ -25,30 +25,30 @@ export interface InflectedForm {
   suffix?: string
 }
 
-export interface EntityLabels {
+export interface Labels {
   canonical: string
   cases?: Record<string, InflectedForm>
 }
 
-export interface EntityLabelVariant {
+export interface LabelVariant {
   canonical: string
   cases: Record<string, InflectedForm>
 }
 
-export interface EntityLabelType {
+export interface LabelType {
   default: string
-  variants: Record<string, EntityLabelVariant>
+  variants: Record<string, LabelVariant>
 }
 
-export type EntityLabelLocale = { cases: string[] } & Record<LabelTypeName, EntityLabelType>
+export type LabelLocale = { cases: string[] } & Record<LabelTypeName, LabelType>
 
-export type EntityLabelRegistry = Record<string, EntityLabelLocale>
+export type LabelRegistry = Record<string, LabelLocale>
 
-export function validateEntityLabelRegistry(registry: EntityLabelRegistry, locales: readonly string[]): string[] {
+export function validateLabelRegistry(registry: LabelRegistry, locales: readonly string[]): string[] {
   const errors: string[] = []
   for (const locale of locales) {
     if (!Object.prototype.hasOwnProperty.call(registry, locale)) {
-      errors.push(`locale '${locale}' has no entity labels`)
+      errors.push(`locale '${locale}' has no labels`)
     }
   }
   for (const [locale, entry] of Object.entries(registry)) {
@@ -95,13 +95,13 @@ function isLowercaseAfterFirstLetter(word: string): boolean {
   return rest === rest.toLowerCase()
 }
 
-function localeEntry(registry: EntityLabelRegistry, locale: string): EntityLabelLocale {
+function localeEntry(registry: LabelRegistry, locale: string): LabelLocale {
   const entry = registry[locale]
-  if (!entry) throw new Error(`No entity labels for locale '${locale}'`)
+  if (!entry) throw new Error(`No labels for locale '${locale}'`)
   return entry
 }
 
-function labelType(registry: EntityLabelRegistry, locale: string, type: string): EntityLabelType {
+function labelType(registry: LabelRegistry, locale: string, type: string): LabelType {
   const entry = localeEntry(registry, locale)
   if (!(LABEL_TYPES as readonly string[]).includes(type)) {
     throw new Error(`'${type}' is not a label type`)
@@ -110,23 +110,23 @@ function labelType(registry: EntityLabelRegistry, locale: string, type: string):
 }
 
 /** The case keys a locale's display templates may name in `base` and `suffix`. */
-export function entityLabelCases(registry: EntityLabelRegistry, locale: string): readonly string[] {
+export function labelCases(registry: LabelRegistry, locale: string): readonly string[] {
   return localeEntry(registry, locale).cases
 }
 
 /** The variant keys an entity of `type` may name in its `label`. */
-export function entityLabelVariants(registry: EntityLabelRegistry, locale: string, type: string): readonly string[] {
+export function labelVariants(registry: LabelRegistry, locale: string, type: string): readonly string[] {
   return Object.keys(labelType(registry, locale, type).variants)
 }
 
 /** The variant an entity of `type` uses: the one it names, or the type's default. */
-export function entityLabelVariant(registry: EntityLabelRegistry, locale: string, type: string, variant?: string): string {
+export function labelVariant(registry: LabelRegistry, locale: string, type: string, variant?: string): string {
   return variant ?? labelType(registry, locale, type).default
 }
 
-export function entityLabels(registry: EntityLabelRegistry, locale: string, type: string, variant?: string): EntityLabels {
+export function labels(registry: LabelRegistry, locale: string, type: string, variant?: string): Labels {
   const t = labelType(registry, locale, type)
-  const name = entityLabelVariant(registry, locale, type, variant)
+  const name = labelVariant(registry, locale, type, variant)
   const found = Object.prototype.hasOwnProperty.call(t.variants, name) ? t.variants[name] : undefined
   if (!found) {
     throw new Error(

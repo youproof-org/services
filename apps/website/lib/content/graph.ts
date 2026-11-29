@@ -56,7 +56,7 @@ const STANDALONE_DIRS: Record<StandaloneKind, string> = {
 }
 import { resolveReference, resolveTemplate } from '@youproof.org/display-templates'
 import { contentOutline } from './outline'
-import { ENTITY_LABEL_REGISTRY, entityLabels } from '@/lib/i18n/entity-labels'
+import { LABEL_REGISTRY, labels } from '@/lib/i18n/labels'
 import { buildLocalizedUrl } from '@/lib/i18n/url'
 import { resolveContainerKey } from '@/lib/i18n/config'
 import {
@@ -1451,7 +1451,7 @@ function termAnchorsForKey(parent: KbNode, termKey: string): AnchorPair | null {
 
 /** The type label of a node, capitalized: its label variant's word, else the type's default. */
 function kbTypeLabel(node: KbNode): string {
-  const label = entityLabels(node.locale, node.type, node.label).canonical
+  const label = labels(node.locale, node.type, node.label).canonical
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
@@ -1607,7 +1607,7 @@ function kbChainBelowTop(node: KbNode): string | undefined {
   if (node.type !== 'proof' && node.type !== 'remark') return undefined
   const above = node.type === 'proof' ? node.proves : node.attachedTo
   if (!above) return undefined
-  const word = entityLabels(node.locale, node.type, node.label).canonical
+  const word = labels(node.locale, node.type, node.label).canonical
   const segment = node.title ? `${word} (${node.title})` : word
   const higher = kbChainBelowTop(above)
   return higher ? `${higher} → ${segment}` : segment
@@ -2171,7 +2171,7 @@ function resolveDisplayTemplates(graph: ContentGraph, content: ContentIndex, tem
   for (const owner of refOwners(graph)) {
     const locale = ownerLocale(owner)
     owner.node.references.forEach((entry, index) => {
-      const resolved = resolveReference(entry, { locale, templates: templates[locale], content, labels: ENTITY_LABEL_REGISTRY })
+      const resolved = resolveReference(entry, { locale, templates: templates[locale], content, registry: LABEL_REGISTRY })
       if (resolved.error !== undefined) {
         throw new Error(`Reference [${index}] in ${describeRefOwner(owner)}: ${resolved.error}`)
       }
