@@ -66,6 +66,8 @@ export interface OutlineEntity {
   title?: string
   /** The label variant the entity names; absent for its type's default. */
   label?: string
+  /** The claim label variant the entity names for its claims; absent for the claim default. */
+  claimLabel?: string
   body: readonly OutlineBlock[]
   /** The keys of the terms the entity defines, in the order the file lists them. */
   terms: readonly string[]

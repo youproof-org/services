@@ -55,6 +55,7 @@ export function buildContext(target: RefTarget, content: ContentIndex, registry:
         index: `${claimIdx}.`,
         name: target.name,
         type: 'claim',
+        label: labels(registry, parent.locale, 'claim', parent.claimLabel) as unknown as ContextObject,
         parent: {
           index: content.embedding.get(target.parentFqn)?.index ?? '',
           label: labelContext(registry, parent),

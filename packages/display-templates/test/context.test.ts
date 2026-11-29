@@ -41,7 +41,7 @@ const registry: LabelRegistry = {
     theorem: labelType('tétel', { lemma: 'lemma' }),
     proof: labelType('bizonyítás'),
     remark: labelType('megjegyzés'),
-    claim: labelType('állítás'),
+    claim: labelType('állítás', { 'ring-axiom': 'gyűrűaxióma' }),
   },
 }
 
@@ -74,7 +74,7 @@ const content = indexContent({
   ],
   entities: new Map<string, OutlineEntity>([
     ['definitions.d', entity('definition', { title: 'Gyűrű', body: [{ type: 'claim', name: 'c1' }, { type: 'narrative' }, { type: 'claim', name: 'c2' }], terms: ['x'] })],
-    ['theorems.t', entity('theorem')],
+    ['theorems.t', entity('theorem', { body: [{ type: 'claim', name: 'a' }], claimLabel: 'ring-axiom' })],
     ['theorems.l', entity('theorem', { label: 'lemma' })],
     ['theorems.t.proofs.p', entity('proof')],
     ['theorems.t.remarks.r', entity('remark', { attached: true })],
@@ -131,6 +131,8 @@ test('a context carries the numbers, titles and labels the content gives its tar
   const claim = context('definitions.d.claims.c2')?.target
   assert.equal(claim?.index, '2.')
   assert.equal((claim?.parent as { index: string }).index, '1.1.')
+  assert.deepEqual(claim?.label, { canonical: 'állítás', cases: { ine: { base: 'állítás', suffix: 'ban' } } })
+  assert.deepEqual(context('theorems.t.claims.a')?.target.label, { canonical: 'gyűrűaxióma', cases: { ine: { base: 'gyűrűaxióma', suffix: 'ban' } } })
   assert.equal(context('articles.article')?.target.title, 'A article')
 })
 

@@ -218,6 +218,20 @@ function readLabel(raw: Record<string, unknown>, type: string, locale: string): 
   return raw.label
 }
 
+function readClaimLabel(raw: Record<string, unknown>, locale: string): string | undefined {
+  const declared = raw['claim-label']
+  if (declared === undefined) return undefined
+  const variants = labelVariants(locale, 'claim')
+  if (typeof declared !== 'string' || !variants.includes(declared)) {
+    formatError(`claim-label '${String(declared)}' is not a claim label in '${locale}'. Known: ${variants.join(', ')}`)
+  }
+  return declared
+}
+
+function rejectClaimLabel(raw: Record<string, unknown>): void {
+  if ('claim-label' in raw) formatError(`'claim-label' does not apply to a proof, which holds no claims.`)
+}
+
 function readSlug(raw: Record<string, unknown>, name: string): string {
   return typeof raw.slug === 'string' && raw.slug.trim() !== '' ? raw.slug.trim() : name.toLowerCase()
 }
@@ -323,6 +337,7 @@ export function loadDefinition(filePath: string, namespace: string, templates: D
         namespace,
         title: raw.title as string | undefined,
         label: readLabel(raw, 'definition', readLocale(raw)),
+        claimLabel: readClaimLabel(raw, readLocale(raw)),
         terms: toTermMap(raw.terms),
         ...bodyWithReferences(raw, templates),
       },
@@ -345,6 +360,7 @@ export function loadTheorem(filePath: string, namespace: string, templates: Disp
         namespace,
         title: raw.title as string | undefined,
         label: readLabel(raw, 'theorem', readLocale(raw)),
+        claimLabel: readClaimLabel(raw, readLocale(raw)),
         terms: toTermMap(raw.terms),
         ...bodyWithReferences(raw, templates),
       },
@@ -357,6 +373,7 @@ export function loadTheorem(filePath: string, namespace: string, templates: Disp
 export function loadProof(filePath: string, namespace: string, templates: DisplayTemplateCollections): RawProof {
   return inFile(filePath, () => {
     const raw = readYaml(filePath)
+    rejectClaimLabel(raw)
     return {
       node: {
         type: 'proof',
@@ -384,6 +401,7 @@ export function loadRemark(filePath: string, namespace: string, templates: Displ
         namespace,
         title: raw.title as string | undefined,
         label: readLabel(raw, 'remark', readLocale(raw)),
+        claimLabel: readClaimLabel(raw, readLocale(raw)),
         terms: toTermMap(raw.terms),
         ...bodyWithReferences(raw, templates),
       },

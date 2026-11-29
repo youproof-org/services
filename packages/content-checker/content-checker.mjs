@@ -2938,7 +2938,7 @@ var TEMPLATE_CONTEXT_SHAPES = {
   theorem: ENTITY_SHAPE,
   proof: ENTITY_SHAPE,
   remark: ENTITY_SHAPE,
-  claim: { index: "text", name: "text", type: "text", parent: LABELLED_PARENT_SHAPE },
+  claim: { index: "text", name: "text", type: "text", label: "label", parent: LABELLED_PARENT_SHAPE },
   term: { name: "text", type: "text", parent: LABELLED_PARENT_SHAPE }
 };
 function pathKind(segments, type2, errors) {

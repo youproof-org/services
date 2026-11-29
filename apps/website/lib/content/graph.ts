@@ -140,6 +140,7 @@ export interface RawDefinitionEntry {
   namespace: string
   title?: string
   label?: string
+  claimLabel?: string
   terms?: TermMap
   body: ContentBlock[]
   references: RefList
@@ -153,6 +154,7 @@ export interface RawTheoremEntry {
   namespace: string
   title?: string
   label?: string
+  claimLabel?: string
   terms?: TermMap
   body: ContentBlock[]
   references: RefList
@@ -178,6 +180,7 @@ export interface RawRemarkEntry {
   namespace: string
   title?: string
   label?: string
+  claimLabel?: string
   terms?: TermMap
   references: RefList
   body: ContentBlock[]
@@ -258,7 +261,7 @@ export interface RawStandaloneEntry {
  * schema, so a cache written by an older build would otherwise rehydrate nodes
  * that silently lack the new fields.
  */
-export const RAW_GRAPH_VERSION = 6
+export const RAW_GRAPH_VERSION = 7
 
 export interface RawGraphData {
   version: number
@@ -323,6 +326,7 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
                 namespace,
                 title: loaded.node.title,
                 label: loaded.node.label,
+                claimLabel: loaded.node.claimLabel,
                 terms: loaded.node.terms,
                 body: resolveFigurePaths(loaded.node.body, figureUrlPrefix, figuresDir),
                 references: loaded.node.references,
@@ -337,6 +341,7 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
                 namespace,
                 title: loaded.node.title,
                 label: loaded.node.label,
+                claimLabel: loaded.node.claimLabel,
                 terms: loaded.node.terms,
                 body: resolveFigurePaths(loaded.node.body, figureUrlPrefix, figuresDir),
                 references: loaded.node.references,
@@ -364,6 +369,7 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
                 namespace,
                 title: loaded.node.title,
                 label: loaded.node.label,
+                claimLabel: loaded.node.claimLabel,
                 terms: loaded.node.terms,
                 references: loaded.node.references,
                 body: resolveFigurePaths(loaded.node.body, figureUrlPrefix, figuresDir),
@@ -672,6 +678,7 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
       namespace: e.namespace,
       title: e.title,
       label: e.label,
+      claimLabel: e.claimLabel,
       terms: e.terms,
       body: e.body,
       references: e.references,
@@ -688,6 +695,7 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
       namespace: e.namespace,
       title: e.title,
       label: e.label,
+      claimLabel: e.claimLabel,
       terms: e.terms,
       body: e.body,
       references: e.references,
@@ -726,6 +734,7 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
       namespace: e.namespace,
       title: e.title,
       label: e.label,
+      claimLabel: e.claimLabel,
       terms: e.terms,
       references: e.references,
       body: e.body,
