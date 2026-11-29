@@ -10,7 +10,7 @@ import * as graphModule from '../lib/content/graph.ts'
 import * as loaderModule from '../lib/content/loader.ts'
 import { resolveTemplate, segmentsText, TemplateCaseError } from '@youproof.org/display-templates'
 
-const { buildGraphFromRaw, kbNodeLabel } = graphModule.default ?? graphModule
+const { buildGraphFromRaw, kbClaimTitle, kbNodeLabel } = graphModule.default ?? graphModule
 const { loadDefinition, loadProof, loadTheorem, ContentFormatError } = loaderModule.default ?? loaderModule
 
 import { raw, single, tpl } from './support/raw-graph.mjs'
@@ -108,6 +108,12 @@ test('a claim template inflects the claim label its parent names, or the default
   const claimRef = [tpl('claim-acc', 'definitions.def-egy.claims.def-claim')]
   assert.equal(display(graphWith(claimRef), 0), '1. állítást')
   assert.equal(display(graphWith(claimRef, undefined, 'ring-axiom'), 0), '1. gyűrűaxiómát')
+})
+
+test('a claim panel is titled by its number and its parent\'s claim noun, or the default', () => {
+  const owner = (claimLabel) => graphWith([], undefined, claimLabel).definitions.get('definitions.def-egy')
+  assert.equal(kbClaimTitle(owner(), 0), '1. állítás')
+  assert.equal(kbClaimTitle(owner('ring-axiom'), 2), '3. gyűrűaxióma')
 })
 
 test('a case the target\'s locale does not declare fails the build, naming the owner and reference', () => {

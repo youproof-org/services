@@ -3538,7 +3538,6 @@ var locales_default = {
         kbPanelIncomingEmpty: "Nincs rá hivatkozás",
         kbPanelNoJs: "A hivatkozások listájához JavaScript szükséges. Ugyanez igaz az egyes fogalmakra és állításokra szűkített listákra is.",
         kbPanelTermSynonyms: "Szinonimák",
-        kbPanelClaim: "{index}. állítás",
         kbEmbeddedPageLink: "Megnézem a tudásbázisban"
       },
       containers: {

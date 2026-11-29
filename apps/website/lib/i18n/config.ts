@@ -87,12 +87,13 @@ export type LabelKey =
   | 'kbPanelNoJs'
   // A selected term or claim, level 2 of a selection mode (§6.3, §7.2). A term
   // panel is headed by the term itself, which is content and needs no label, so
-  // only the synonyms line does; a claim has no name of its own and is headed by
-  // its position in the body, which `{index}` supplies. Both panels then reuse
+  // only the synonyms line does; a claim panel is headed by its position in the
+  // body and its claim noun from the label registry (`kbClaimTitle` in
+  // `lib/content/graph.ts`), so it needs no label either. Both panels then reuse
   // `kbPanelIncoming` over their narrowed reference list — the three lists are one
   // list narrowed, and they say so by asking the reader's question in the same
   // words (§7.2).
-  | 'kbPanelTermSynonyms' | 'kbPanelClaim'
+  | 'kbPanelTermSynonyms'
   // The link from an entity embedded in a chapter to that entity's own knowledge-base
   // page. The one place the code supplies words for a link out of the narrative: a
   // pressed outgoing reference needs none, since its panel's row is the link and the

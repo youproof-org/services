@@ -1,10 +1,10 @@
 import ContentBlocks from '@/components/content/ContentBlocks'
 import InlineText from '@/components/content/InlineText'
 import { getContentGraph } from '@/lib/content'
-import { kbNodeLabel } from '@/lib/content/graph'
+import { kbClaimTitle, kbNodeLabel } from '@/lib/content/graph'
 import { keyForKbNode } from '@/lib/content/keys'
 import { claimAnchorId, kbRefs, ownPageScope, termAnchorId } from '@/lib/content/urls'
-import { formatLocaleLabel, getLocaleLabel } from '@/lib/i18n/config'
+import { getLocaleLabel } from '@/lib/i18n/config'
 import { kbMenuItems } from '@/lib/kb/menu-items'
 import { buildChapterEmbedIndices, buildChapterFigureIndices, getChapterIndex } from '@/lib/utils/index-helpers'
 import type { KbNode } from '@/lib/content/types'
@@ -129,7 +129,7 @@ export default function KbEntityPage({ node }: KbEntityPageProps) {
       target: claimAnchorId(scope, claim),
       // A claim has no name of its own, so its position in the body is what names
       // it — the same number `ClaimBlock` prints in front of it.
-      title: formatLocaleLabel(node.locale, 'kbPanelClaim', { index: index + 1 }),
+      title: kbClaimTitle(node, index),
       content: <ClaimPanel node={node} claim={claim} />,
     })),
     /*

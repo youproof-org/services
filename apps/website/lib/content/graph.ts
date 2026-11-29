@@ -1498,6 +1498,17 @@ export function kbNodeTitle(graph: ContentGraph, node: KbNode): string {
 }
 
 /**
+ * The name of a claim, "3. állítás" or "2. gyűrűaxióma": its position in its
+ * owner's body, which is the number `ClaimBlock` prints in front of it, and the
+ * owner's `claimLabel` noun. A proof names no claim noun, so its claims take the
+ * default.
+ */
+export function kbClaimTitle(owner: KbNode, index: number): string {
+  const variant = owner.type === 'proof' ? undefined : owner.claimLabel
+  return `${index + 1}. ${labels(owner.locale, 'claim', variant).canonical}`
+}
+
+/**
  * The glossary: one row per (defining node, term key).
  *
  * NOT one row per term key - 8 keys are defined by more than one node, and 9
