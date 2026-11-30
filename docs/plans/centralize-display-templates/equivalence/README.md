@@ -6,8 +6,8 @@ which keyed a reference by its name and can't follow a reference that has no nam
 
 | File | What it does |
 |---|---|
-| `layer1.mjs` | Dumps every reference occurrence keyed by source file and position (`ref <file>#<n>`, the n-th token the site reads in the file), with its targets and resolved segments, each file's text with the references filled in, the backlink trees, and per knowledge-base node the label, title, row lines, reference panel order and structured data. |
-| `layer1-diff.mjs` | Compares two dumps. `step4`: occurrences and texts identical except the entries in `step4-intended-changes.json`, backlink counts checked by rule in both builds. `step4a`: the differences are exactly the step 4a manifest's places, backlinks identical. |
+| `layer1.mjs` | Dumps every reference occurrence keyed by source file and position (`ref <file>#<n>`, the n-th token the site reads in the file), with its targets and resolved segments, each file's text with the references filled in, the backlink trees, and per knowledge-base node the label, title, row lines, reference panel order and titles, claim panel titles and structured data. It also records the label registry's claim type. |
+| `layer1-diff.mjs` | Compares two dumps. `step4`: occurrences and texts identical except the entries in `step4-intended-changes.json`, backlink counts checked by rule in both builds. `step4a`: the differences are exactly the step 4a manifest's places, backlinks identical. `claim-nouns`: see [Claim noun registry](#claim-noun-registry). |
 | `step4-intended-changes.json` | The one step 4 text change the migration recorded: a lemma's inessive taken from the label. |
 | `layer2-classify.mjs` | Sorts the files of a `layer2.mjs` report into kinds of difference and lists the rest. |
 | `scss-stub.mjs` | Lets `layer1.mjs` load `ReferencePanel.tsx`, which imports a CSS module. |
@@ -57,3 +57,58 @@ them. To see everything else, build both sides a second time with the count in
 backlink differences and nothing else. Revert the edit after building.
 
 When done, remove the worktrees with `git worktree remove`.
+
+## Claim noun registry
+
+Step 6 of [the claim noun plan](../../claim-noun-registry/plan.md) adds a `claim-nouns` mode to
+`layer1-diff.mjs`. Its intended changes are in
+[`claim-noun-registry/intended-changes.json`](../../claim-noun-registry/intended-changes.json),
+which `claim-noun-registry/make-intended-changes.mjs` writes from the base dump and the content
+migration's dry run (`scripts/migrate-claim-labels.mjs --report`, its JSON). The dry run only
+names the places. Every `after` in the file is checked against the candidate's renders.
+
+| Entry | Rule |
+|---|---|
+| `references` | A reference at a base position renders `before` in the base and `after` in the candidate, with the same targets and links: the 21 minority references (`noun`), the 12 boundary moves (`boundary`) and row 9 (`template swap`). |
+| `textEdits` | Text between two references rephrased in the manual review. `before` must lie in exactly one stretch of the base text. |
+| `places` | A chain place becomes one item with the same targets that renders `after`. Rows 3 and 6 keep their text (`keepsText`), so only the item count changes. Rows 1 and 2 reorder. Later occurrences in the file are compared by position past the place, as in `step4a`. |
+| `claimLabels` | The entity declares this `claim-label`. Its claim panel titles must be the index and the variant's canonical noun from the candidate's registry, and a reference panel that names one of its claims must use the same title. |
+
+Everything else must be identical, including backlinks. An entry the candidate doesn't show
+fails as `intended entry not produced`, so the file can't list more than what changed.
+
+`layer1.mjs` reads the claim panel title through `kbClaimTitle` (`lib/content/graph.ts`) where it
+exists and through the `kbPanelClaim` locale label before, and the registry from
+`lib/i18n/labels.json` or `entity-labels.json`. So it runs on both services versions.
+
+| Run | Base | Candidate |
+|---|---|---|
+| Claim nouns | services `references-refactor` + content `c9ed62d` | services `claim-noun-registry` + content `claim-noun-registry` |
+
+`build.sh` runs the website's postinstall, which needs `dvisvgm` on `PATH`
+(`/Library/TeX/texbin` on macOS). A dump taken before `build.sh` has no
+`.generated/content-lastmod.json`, so `layer1-diff.mjs` ignores whether `dateModified` is there.
+
+```sh
+P=../../claim-noun-registry
+node $P/make-intended-changes.mjs $W/l1-base.json <dry-run.json> $P/intended-changes.json
+node layer1-diff.mjs $W/l1-base.json $W/l1-cand.json claim-nouns $P/intended-changes.json $W/l1-report.json
+# control: fails only with "not produced" entries
+node layer1-diff.mjs $W/l1-base.json $W/l1-base.json claim-nouns $P/intended-changes.json
+```
+
+For layer 2, build the base twice and the candidate once with `build.sh`, compare the two base
+builds with `layer2.mjs` as a control, then compare base and candidate and classify the report:
+
+```sh
+L1_BASE=$W/l1-base.json L1_CAND=$W/l1-cand.json OUT_A=$W/out-base OUT_B=$W/out-cand \
+  node layer2-classify.mjs $W/l2.json claim-nouns $P/intended-changes.json $W/l2-classified.json
+```
+
+In this mode `layer2-classify.mjs` builds the page text changes from the two layer 1 dumps. It
+cuts each changed stretch of a file to the words that differ, plus up to 25 characters on each
+side within the block and outside any formula, so a change applies only where its own sentence
+is. It compares link targets over the whole page, because a span cut inside a reordered list
+holds part of an href. It treats a claim panel title in a payload as one token, since layer 1
+checks those titles. It doesn't check link boundaries, and layer 1 does.
+

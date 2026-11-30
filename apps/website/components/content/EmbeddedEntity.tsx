@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ContentBlock, RefList, TermMap, AnchorParent } from '@/lib/content/types'
-import { entityLabels } from '@/lib/i18n/entity-labels'
+import { labels } from '@/lib/i18n/labels'
 import { getLocaleLabel } from '@/lib/i18n/config'
 import ContentBlocks from './ContentBlocks'
 import styles from './embedded-entity.module.scss'
@@ -75,7 +75,7 @@ function EntityClose({ mark, locale, kbHref }: { mark: string; locale: string; k
   what says which entity.
 */
 export default function EmbeddedEntity({ entityType, anchorId, body, label, labelVariant, embedIndices, figureIndices, showTitle, title, refs, terms, termParent, locale, kbHref }: EmbeddedEntityProps) {
-  const typeLabelRaw = entityLabels(locale, entityType, labelVariant).canonical
+  const typeLabelRaw = labels(locale, entityType, labelVariant).canonical
   const typeLabel = typeLabelRaw.charAt(0).toUpperCase() + typeLabelRaw.slice(1)
   // Claims inside this entity share the term scope: both hang off the same node.
   const parentEntity: AnchorParent | undefined = termParent

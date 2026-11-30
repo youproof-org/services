@@ -2,10 +2,9 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import InlineText from '@/components/content/InlineText'
 import { getContentGraph } from '@/lib/content'
-import { kbEntityRowLines, kbNodeByKey, kbNodeTitle } from '@/lib/content/graph'
+import { kbClaimTitle, kbEntityRowLines, kbNodeByKey, kbNodeTitle } from '@/lib/content/graph'
 import { kbRefLinks } from '@/lib/content/urls'
 import { getChapterIndexLabel, getSectionIndexLabel } from '@/lib/utils/index-helpers'
-import { formatLocaleLabel } from '@/lib/i18n/config'
 import { isPathTarget } from '@/lib/content/types'
 import type { ContentGraph, KbNode, PathRefTarget } from '@/lib/content/types'
 import type { KbPanelSection } from '../Panel'
@@ -192,7 +191,7 @@ function subjectOf(
       if (index < 0) return null
       return {
         href,
-        title: formatLocaleLabel(node.locale, 'kbPanelClaim', { index: index + 1 }),
+        title: kbClaimTitle(owner, index),
         // Which node asserts it: a claim has no page of its own, so its name is its
         // number, and a number needs to say what it is a number in. The owner's own
         // row, since the owner's page is where this reference lands.

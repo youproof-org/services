@@ -2741,15 +2741,16 @@ function parseRefTarget(raw, where) {
   };
 }
 
-// ../content-model/src/entity-labels.ts
+// ../content-model/src/labels.ts
 var KB_ENTITY_TYPES = ["definition", "theorem", "proof", "remark"];
+var LABEL_TYPES = [...KB_ENTITY_TYPES, "claim"];
 var KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 function localeEntry(registry, locale) {
   const entry = registry[locale];
-  if (!entry) throw new Error(`No entity labels for locale '${locale}'`);
+  if (!entry) throw new Error(`No labels for locale '${locale}'`);
   return entry;
 }
-function entityLabelCases(registry, locale) {
+function labelCases(registry, locale) {
   return localeEntry(registry, locale).cases;
 }
 
@@ -2937,7 +2938,7 @@ var TEMPLATE_CONTEXT_SHAPES = {
   theorem: ENTITY_SHAPE,
   proof: ENTITY_SHAPE,
   remark: ENTITY_SHAPE,
-  claim: { index: "text", name: "text", type: "text", parent: LABELLED_PARENT_SHAPE },
+  claim: { index: "text", name: "text", type: "text", label: "label", parent: LABELLED_PARENT_SHAPE },
   term: { name: "text", type: "text", parent: LABELLED_PARENT_SHAPE }
 };
 function pathKind(segments, type2, errors) {
@@ -3537,7 +3538,6 @@ var locales_default = {
         kbPanelIncomingEmpty: "Nincs rá hivatkozás",
         kbPanelNoJs: "A hivatkozások listájához JavaScript szükséges. Ugyanez igaz az egyes fogalmakra és állításokra szűkített listákra is.",
         kbPanelTermSynonyms: "Szinonimák",
-        kbPanelClaim: "{index}. állítás",
         kbEmbeddedPageLink: "Megnézem a tudásbázisban"
       },
       containers: {
@@ -3577,7 +3577,7 @@ function parseYaml(source) {
   }
 }
 function localeCases(registry) {
-  return Object.fromEntries(LOCALES.map((locale) => [locale, entityLabelCases(registry, locale)]));
+  return Object.fromEntries(LOCALES.map((locale) => [locale, labelCases(registry, locale)]));
 }
 function readCollection(raw, cases) {
   return readDisplayTemplateCollection(raw, { cases });

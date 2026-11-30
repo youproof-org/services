@@ -14,7 +14,7 @@ import {
   referenceTokenPositions,
 } from '../content-checker.mjs'
 
-const registry = JSON.parse(readFileSync(new URL('../../../apps/website/lib/i18n/entity-labels.json', import.meta.url), 'utf8'))
+const registry = JSON.parse(readFileSync(new URL('../../../apps/website/lib/i18n/labels.json', import.meta.url), 'utf8'))
 
 const COLLECTION = `
 the-index:

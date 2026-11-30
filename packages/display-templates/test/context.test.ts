@@ -6,8 +6,8 @@ import assert from 'node:assert/strict'
 import {
   indexContent,
   parseRefTarget,
-  type EntityLabelRegistry,
-  type EntityLabelType,
+  type LabelRegistry,
+  type LabelType,
   type OutlineBlock,
   type OutlineEntity,
   type RefTarget,
@@ -27,20 +27,21 @@ import {
   type ReferenceDisplayOptions,
 } from '../src/index'
 
-const labelType = (canonical: string, variants: Record<string, string> = {}): EntityLabelType => ({
+const labelType = (canonical: string, variants: Record<string, string> = {}): LabelType => ({
   default: 'main',
   variants: Object.fromEntries(
     Object.entries({ main: canonical, ...variants }).map(([key, word]) => [key, { canonical: word, cases: { ine: { base: word, suffix: 'ban' } } }]),
   ),
 })
 
-const labels: EntityLabelRegistry = {
+const registry: LabelRegistry = {
   hu: {
     cases: ['ine'],
     definition: labelType('definíció'),
     theorem: labelType('tétel', { lemma: 'lemma' }),
     proof: labelType('bizonyítás'),
     remark: labelType('megjegyzés'),
+    claim: labelType('állítás', { 'ring-axiom': 'gyűrűaxióma' }),
   },
 }
 
@@ -73,7 +74,7 @@ const content = indexContent({
   ],
   entities: new Map<string, OutlineEntity>([
     ['definitions.d', entity('definition', { title: 'Gyűrű', body: [{ type: 'claim', name: 'c1' }, { type: 'narrative' }, { type: 'claim', name: 'c2' }], terms: ['x'] })],
-    ['theorems.t', entity('theorem')],
+    ['theorems.t', entity('theorem', { body: [{ type: 'claim', name: 'a' }], claimLabel: 'ring-axiom' })],
     ['theorems.l', entity('theorem', { label: 'lemma' })],
     ['theorems.t.proofs.p', entity('proof')],
     ['theorems.t.remarks.r', entity('remark', { attached: true })],
@@ -82,7 +83,7 @@ const content = indexContent({
 })
 
 const target = (fqn: string): RefTarget => parseRefTarget(fqn, 'test')
-const context = (fqn: string) => buildContext(target(fqn), content, labels)
+const context = (fqn: string) => buildContext(target(fqn), content, registry)
 
 function shapeOf(value: ContextValue): unknown {
   if (typeof value === 'string') return 'text'
@@ -130,6 +131,8 @@ test('a context carries the numbers, titles and labels the content gives its tar
   const claim = context('definitions.d.claims.c2')?.target
   assert.equal(claim?.index, '2.')
   assert.equal((claim?.parent as { index: string }).index, '1.1.')
+  assert.deepEqual(claim?.label, { canonical: 'állítás', cases: { ine: { base: 'állítás', suffix: 'ban' } } })
+  assert.deepEqual(context('theorems.t.claims.a')?.target.label, { canonical: 'gyűrűaxióma', cases: { ine: { base: 'gyűrűaxióma', suffix: 'ban' } } })
   assert.equal(context('articles.article')?.target.title, 'A article')
 })
 
@@ -140,10 +143,10 @@ test('a target the content does not hold, a part and a URL have no context', () 
 })
 
 test('group keys name the type, the owning entity of a claim and the label variant of an entity', () => {
-  assert.deepEqual(groupKeys(target('theorems.l'), content, labels), { type: 'theorem', label: 'theorem:lemma' })
-  assert.deepEqual(groupKeys(target('theorems.t'), content, labels), { type: 'theorem', label: 'theorem:main' })
-  assert.deepEqual(groupKeys(target('definitions.d.claims.c1'), content, labels), { type: 'claim', parent: 'definitions.d' })
-  assert.deepEqual(groupKeys(target('https://example.org'), content, labels), {})
+  assert.deepEqual(groupKeys(target('theorems.l'), content, registry), { type: 'theorem', label: 'theorem:lemma' })
+  assert.deepEqual(groupKeys(target('theorems.t'), content, registry), { type: 'theorem', label: 'theorem:main' })
+  assert.deepEqual(groupKeys(target('definitions.d.claims.c1'), content, registry), { type: 'claim', parent: 'definitions.d' })
+  assert.deepEqual(groupKeys(target('https://example.org'), content, registry), {})
 })
 
 const single = (name: string, template: string): DisplayTemplate => ({ name, targets: ['definition', 'theorem'], kind: 'single', template })
@@ -167,7 +170,7 @@ const templates: DisplayTemplateCollection = {
   }),
 }
 
-const options: ReferenceDisplayOptions = { locale: 'hu', templates, content, labels }
+const options: ReferenceDisplayOptions = { locale: 'hu', templates, content, registry }
 
 function bracketed(segments: DisplaySegment<RefTarget>[] | undefined): string | undefined {
   return segments?.map((s) => (s.kind === 'link' ? `[${s.text}]` : s.text)).join('')

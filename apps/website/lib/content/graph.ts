@@ -56,7 +56,7 @@ const STANDALONE_DIRS: Record<StandaloneKind, string> = {
 }
 import { resolveReference, resolveTemplate } from '@youproof.org/display-templates'
 import { contentOutline } from './outline'
-import { ENTITY_LABEL_REGISTRY, entityLabels } from '@/lib/i18n/entity-labels'
+import { LABEL_REGISTRY, labels } from '@/lib/i18n/labels'
 import { buildLocalizedUrl } from '@/lib/i18n/url'
 import { resolveContainerKey } from '@/lib/i18n/config'
 import {
@@ -140,6 +140,7 @@ export interface RawDefinitionEntry {
   namespace: string
   title?: string
   label?: string
+  claimLabel?: string
   terms?: TermMap
   body: ContentBlock[]
   references: RefList
@@ -153,6 +154,7 @@ export interface RawTheoremEntry {
   namespace: string
   title?: string
   label?: string
+  claimLabel?: string
   terms?: TermMap
   body: ContentBlock[]
   references: RefList
@@ -178,6 +180,7 @@ export interface RawRemarkEntry {
   namespace: string
   title?: string
   label?: string
+  claimLabel?: string
   terms?: TermMap
   references: RefList
   body: ContentBlock[]
@@ -258,7 +261,7 @@ export interface RawStandaloneEntry {
  * schema, so a cache written by an older build would otherwise rehydrate nodes
  * that silently lack the new fields.
  */
-export const RAW_GRAPH_VERSION = 6
+export const RAW_GRAPH_VERSION = 7
 
 export interface RawGraphData {
   version: number
@@ -323,6 +326,7 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
                 namespace,
                 title: loaded.node.title,
                 label: loaded.node.label,
+                claimLabel: loaded.node.claimLabel,
                 terms: loaded.node.terms,
                 body: resolveFigurePaths(loaded.node.body, figureUrlPrefix, figuresDir),
                 references: loaded.node.references,
@@ -337,6 +341,7 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
                 namespace,
                 title: loaded.node.title,
                 label: loaded.node.label,
+                claimLabel: loaded.node.claimLabel,
                 terms: loaded.node.terms,
                 body: resolveFigurePaths(loaded.node.body, figureUrlPrefix, figuresDir),
                 references: loaded.node.references,
@@ -364,6 +369,7 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
                 namespace,
                 title: loaded.node.title,
                 label: loaded.node.label,
+                claimLabel: loaded.node.claimLabel,
                 terms: loaded.node.terms,
                 references: loaded.node.references,
                 body: resolveFigurePaths(loaded.node.body, figureUrlPrefix, figuresDir),
@@ -672,6 +678,7 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
       namespace: e.namespace,
       title: e.title,
       label: e.label,
+      claimLabel: e.claimLabel,
       terms: e.terms,
       body: e.body,
       references: e.references,
@@ -688,6 +695,7 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
       namespace: e.namespace,
       title: e.title,
       label: e.label,
+      claimLabel: e.claimLabel,
       terms: e.terms,
       body: e.body,
       references: e.references,
@@ -726,6 +734,7 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
       namespace: e.namespace,
       title: e.title,
       label: e.label,
+      claimLabel: e.claimLabel,
       terms: e.terms,
       references: e.references,
       body: e.body,
@@ -1451,7 +1460,7 @@ function termAnchorsForKey(parent: KbNode, termKey: string): AnchorPair | null {
 
 /** The type label of a node, capitalized: its label variant's word, else the type's default. */
 function kbTypeLabel(node: KbNode): string {
-  const label = entityLabels(node.locale, node.type, node.label).canonical
+  const label = labels(node.locale, node.type, node.label).canonical
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
@@ -1486,6 +1495,17 @@ export function kbNodeTitle(graph: ContentGraph, node: KbNode): string {
   }
 
   return kbNodeLabel(graph, node)
+}
+
+/**
+ * The name of a claim, "3. állítás" or "2. gyűrűaxióma": its position in its
+ * owner's body, which is the number `ClaimBlock` prints in front of it, and the
+ * owner's `claimLabel` noun. A proof names no claim noun, so its claims take the
+ * default.
+ */
+export function kbClaimTitle(owner: KbNode, index: number): string {
+  const variant = owner.type === 'proof' ? undefined : owner.claimLabel
+  return `${index + 1}. ${labels(owner.locale, 'claim', variant).canonical}`
 }
 
 /**
@@ -1607,7 +1627,7 @@ function kbChainBelowTop(node: KbNode): string | undefined {
   if (node.type !== 'proof' && node.type !== 'remark') return undefined
   const above = node.type === 'proof' ? node.proves : node.attachedTo
   if (!above) return undefined
-  const word = entityLabels(node.locale, node.type, node.label).canonical
+  const word = labels(node.locale, node.type, node.label).canonical
   const segment = node.title ? `${word} (${node.title})` : word
   const higher = kbChainBelowTop(above)
   return higher ? `${higher} → ${segment}` : segment
@@ -2171,7 +2191,7 @@ function resolveDisplayTemplates(graph: ContentGraph, content: ContentIndex, tem
   for (const owner of refOwners(graph)) {
     const locale = ownerLocale(owner)
     owner.node.references.forEach((entry, index) => {
-      const resolved = resolveReference(entry, { locale, templates: templates[locale], content, labels: ENTITY_LABEL_REGISTRY })
+      const resolved = resolveReference(entry, { locale, templates: templates[locale], content, registry: LABEL_REGISTRY })
       if (resolved.error !== undefined) {
         throw new Error(`Reference [${index}] in ${describeRefOwner(owner)}: ${resolved.error}`)
       }

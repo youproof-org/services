@@ -9,7 +9,7 @@ import path from 'node:path'
 
 import * as loaderModule from '../lib/content/loader.ts'
 import * as outlineModule from '../lib/content/outline.ts'
-import * as labelsModule from '../lib/i18n/entity-labels.ts'
+import * as labelsModule from '../lib/i18n/labels.ts'
 import { buildContext, checkTemplate, TEMPLATE_CONTEXT_SHAPES, TEMPLATE_TARGET_TYPES } from '@youproof.org/display-templates'
 import { indexContent } from '@youproof.org/content-model'
 import * as graphModule from '../lib/content/graph.ts'
@@ -17,7 +17,7 @@ import * as graphModule from '../lib/content/graph.ts'
 const { loadDisplayTemplates, loadDisplayTemplateCollections, displayTemplatesPath, ContentFormatError } =
   loaderModule.default ?? loaderModule
 const { contentOutline } = outlineModule.default ?? outlineModule
-const { ENTITY_LABEL_REGISTRY } = labelsModule.default ?? labelsModule
+const { LABEL_REGISTRY } = labelsModule.default ?? labelsModule
 const { buildGraphFromRaw, loadRawGraphData } = graphModule.default ?? graphModule
 
 import { raw, ref } from './support/raw-graph.mjs'
@@ -174,7 +174,7 @@ test('the outline of the graph gives every target type a context in its declared
   }
   assert.deepEqual(Object.keys(fqns).sort(), [...TEMPLATE_TARGET_TYPES].sort())
   for (const [type, fqn] of Object.entries(fqns)) {
-    const ctx = buildContext(ref('x', fqn).targets[0], content, ENTITY_LABEL_REGISTRY)
+    const ctx = buildContext(ref('x', fqn).targets[0], content, LABEL_REGISTRY)
     assert.ok(ctx, `no context for ${type}`)
     assert.deepEqual(shapeOf(ctx.target), TEMPLATE_CONTEXT_SHAPES[type], type)
   }

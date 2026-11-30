@@ -10,20 +10,22 @@ import * as graphModule from '../lib/content/graph.ts'
 import * as loaderModule from '../lib/content/loader.ts'
 import { resolveTemplate, segmentsText, TemplateCaseError } from '@youproof.org/display-templates'
 
-const { buildGraphFromRaw, kbNodeLabel } = graphModule.default ?? graphModule
-const { loadTheorem, ContentFormatError } = loaderModule.default ?? loaderModule
+const { buildGraphFromRaw, kbClaimTitle, kbNodeLabel } = graphModule.default ?? graphModule
+const { loadDefinition, loadProof, loadTheorem, ContentFormatError } = loaderModule.default ?? loaderModule
 
 import { raw, single, tpl } from './support/raw-graph.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-labels-'))
 after(() => fs.rmSync(tmp, { recursive: true, force: true }))
 
-function theoremFile(extra) {
+function entityFile(type, name, extra) {
   const dir = fs.mkdtempSync(path.join(tmp, 'case-'))
-  const file = path.join(dir, 'tetel.yaml')
-  fs.writeFileSync(file, `type: theorem\nname: tetel\nslug: tetel\nlocale: hu\ntitle: Tétel\n${extra}body: []\n`)
+  const file = path.join(dir, `${name}.yaml`)
+  fs.writeFileSync(file, `type: ${type}\nname: ${name}\nslug: ${name}\nlocale: hu\ntitle: Cím\n${extra}body: []\n`)
   return file
 }
+
+const theoremFile = (extra) => entityFile('theorem', 'tetel', extra)
 
 test('the loader reads a label variant of the entity\'s type', () => {
   assert.equal(loadTheorem(theoremFile('label: lemma\n'), '/x', {}).node.label, 'lemma')
@@ -46,17 +48,40 @@ test('the loader rejects a labels block, naming the file', () => {
   )
 })
 
+test('the loader reads the claim label of a definition, theorem or remark', () => {
+  assert.equal(loadDefinition(entityFile('definition', 'gyuru', 'claim-label: ring-axiom\n'), '/x', {}).node.claimLabel, 'ring-axiom')
+  assert.equal(loadTheorem(theoremFile(''), '/x', {}).node.claimLabel, undefined)
+})
+
+test('the loader rejects a claim label that is not a claim variant, naming the file', () => {
+  assert.throws(
+    () => loadTheorem(theoremFile('claim-label: lemma\n'), '/x', {}),
+    (err) =>
+      err instanceof ContentFormatError &&
+      /tetel\.yaml — claim-label 'lemma' is not a claim label in 'hu'\. Known: statement, property,/.test(err.message),
+  )
+})
+
+test('the loader rejects a claim label on a proof, naming the file', () => {
+  assert.throws(
+    () => loadProof(entityFile('proof', 'biz', 'claim-label: statement\n'), '/x', {}),
+    (err) => err instanceof ContentFormatError && /biz\.yaml — 'claim-label' does not apply to a proof/.test(err.message),
+  )
+})
+
 // ---------------------------------------------------------------------------
 
 const TEMPLATES = {
   ine: single(['theorem'], "{capital(base('ine', target.label))}{suffix('ine', target.label)}"),
   'parent-poss-dat': single(['claim'], "{base('poss-dat', target.parent.label)}{suffix('poss-dat', target.parent.label)}"),
   'old-in': single(['theorem'], "{base('in', target.label)}{suffix('in', target.label)}"),
+  'claim-acc': single(['claim'], "[{target.index} {base('acc', target.label)}]{suffix('acc', target.label)}"),
 }
 
-function graphWith(references, theoremLabel) {
+function graphWith(references, theoremLabel, claimLabel) {
   const data = raw({ references, displayTemplates: TEMPLATES })
   if (theoremLabel) data.theorems[0].label = theoremLabel
+  if (claimLabel) data.definitions[0].claimLabel = claimLabel
   return buildGraphFromRaw(data)
 }
 
@@ -77,6 +102,18 @@ test('an entity\'s label variant gives its own word and stem', () => {
 test('a claim or term template inflects the parent entity\'s label', () => {
   const g = graphWith([tpl('parent-poss-dat', 'definitions.def-egy.claims.def-claim')])
   assert.equal(display(g, 0), 'definíciójának')
+})
+
+test('a claim template inflects the claim label its parent names, or the default', () => {
+  const claimRef = [tpl('claim-acc', 'definitions.def-egy.claims.def-claim')]
+  assert.equal(display(graphWith(claimRef), 0), '1. állítást')
+  assert.equal(display(graphWith(claimRef, undefined, 'ring-axiom'), 0), '1. gyűrűaxiómát')
+})
+
+test('a claim panel is titled by its number and its parent\'s claim noun, or the default', () => {
+  const owner = (claimLabel) => graphWith([], undefined, claimLabel).definitions.get('definitions.def-egy')
+  assert.equal(kbClaimTitle(owner(), 0), '1. állítás')
+  assert.equal(kbClaimTitle(owner('ring-axiom'), 2), '3. gyűrűaxióma')
 })
 
 test('a case the target\'s locale does not declare fails the build, naming the owner and reference', () => {

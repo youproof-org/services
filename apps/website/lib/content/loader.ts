@@ -3,7 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import yaml from 'js-yaml'
 import { DEFAULT_LOCALE, LOCALES } from '@/lib/i18n/config'
-import { entityLabelCases, entityLabelVariants } from '@/lib/i18n/entity-labels'
+import { labelCases, labelVariants } from '@/lib/i18n/labels'
 import {
   fileReferenceTexts,
   readDisplayTemplateCollection,
@@ -211,11 +211,25 @@ function readLabel(raw: Record<string, unknown>, type: string, locale: string): 
     formatError(`'labels' is no longer supported. Name a variant with 'label', or omit it for the ${type} default.`)
   }
   if (raw.label === undefined) return undefined
-  const variants = entityLabelVariants(locale, type)
+  const variants = labelVariants(locale, type)
   if (typeof raw.label !== 'string' || !variants.includes(raw.label)) {
     formatError(`label '${String(raw.label)}' is not a ${type} label in '${locale}'. Known: ${variants.join(', ')}`)
   }
   return raw.label
+}
+
+function readClaimLabel(raw: Record<string, unknown>, locale: string): string | undefined {
+  const declared = raw['claim-label']
+  if (declared === undefined) return undefined
+  const variants = labelVariants(locale, 'claim')
+  if (typeof declared !== 'string' || !variants.includes(declared)) {
+    formatError(`claim-label '${String(declared)}' is not a claim label in '${locale}'. Known: ${variants.join(', ')}`)
+  }
+  return declared
+}
+
+function rejectClaimLabel(raw: Record<string, unknown>): void {
+  if ('claim-label' in raw) formatError(`'claim-label' does not apply to a proof, which holds no claims.`)
 }
 
 function readSlug(raw: Record<string, unknown>, name: string): string {
@@ -323,6 +337,7 @@ export function loadDefinition(filePath: string, namespace: string, templates: D
         namespace,
         title: raw.title as string | undefined,
         label: readLabel(raw, 'definition', readLocale(raw)),
+        claimLabel: readClaimLabel(raw, readLocale(raw)),
         terms: toTermMap(raw.terms),
         ...bodyWithReferences(raw, templates),
       },
@@ -345,6 +360,7 @@ export function loadTheorem(filePath: string, namespace: string, templates: Disp
         namespace,
         title: raw.title as string | undefined,
         label: readLabel(raw, 'theorem', readLocale(raw)),
+        claimLabel: readClaimLabel(raw, readLocale(raw)),
         terms: toTermMap(raw.terms),
         ...bodyWithReferences(raw, templates),
       },
@@ -357,6 +373,7 @@ export function loadTheorem(filePath: string, namespace: string, templates: Disp
 export function loadProof(filePath: string, namespace: string, templates: DisplayTemplateCollections): RawProof {
   return inFile(filePath, () => {
     const raw = readYaml(filePath)
+    rejectClaimLabel(raw)
     return {
       node: {
         type: 'proof',
@@ -384,6 +401,7 @@ export function loadRemark(filePath: string, namespace: string, templates: Displ
         namespace,
         title: raw.title as string | undefined,
         label: readLabel(raw, 'remark', readLocale(raw)),
+        claimLabel: readClaimLabel(raw, readLocale(raw)),
         terms: toTermMap(raw.terms),
         ...bodyWithReferences(raw, templates),
       },
@@ -661,7 +679,7 @@ export function loadDisplayTemplateCollections(contentDir: string): Record<strin
   return collections
 }
 
-const LOCALE_CASES = Object.fromEntries(LOCALES.map((locale) => [locale, entityLabelCases(locale)]))
+const LOCALE_CASES = Object.fromEntries(LOCALES.map((locale) => [locale, labelCases(locale)]))
 
 /** Reads one locale's collection and reports every invalid template in it at once. */
 export function loadDisplayTemplates(filePath: string): DisplayTemplateCollection {

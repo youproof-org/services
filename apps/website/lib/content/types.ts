@@ -175,10 +175,10 @@ export type {
 export type DisplayTemplateCollections = Record<string, DisplayTemplateCollection>
 
 // ---------------------------------------------------------------------------
-// Entity labels
+// Labels
 // ---------------------------------------------------------------------------
 
-export type { EntityLabels, InflectedForm } from '@youproof.org/content-model'
+export type { Labels, InflectedForm } from '@youproof.org/content-model'
 
 // ---------------------------------------------------------------------------
 // Term definitions
@@ -207,6 +207,7 @@ export interface DefinitionNode {
   namespace: string               // e.g. "/primalitas" — grouping only, never in the URL
   title?: string
   label?: string                  // entity label variant; absent = the type's default
+  claimLabel?: string             // claim label variant of the entity's claims; absent = the claim default
   terms?: TermMap
   remarks: RemarkNode[]           // remarks attached to this definition
   references: RefList
@@ -221,6 +222,7 @@ export interface TheoremNode {
   namespace: string
   title?: string
   label?: string                  // entity label variant; absent = the type's default
+  claimLabel?: string             // claim label variant of the entity's claims; absent = the claim default
   terms?: TermMap
   proofs: ProofNode[]             // proofs belonging to this theorem
   remarks: RemarkNode[]           // remarks attached to this theorem
@@ -249,6 +251,7 @@ export interface RemarkNode {
   namespace: string
   title?: string
   label?: string                  // entity label variant; absent = the type's default
+  claimLabel?: string             // claim label variant of the entity's claims; absent = the claim default
   terms?: TermMap
   attachedTo?: DefinitionNode | TheoremNode | ProofNode  // undefined = independent
   references: RefList

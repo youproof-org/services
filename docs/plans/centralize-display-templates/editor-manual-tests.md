@@ -42,7 +42,7 @@ Unless a check says otherwise, it uses any file with references. File names are 
       is inside a math span. The site reads no references in math.
 12. Fix the templates file on disk. The references recover without reopening the panel,
     and the pop-up for the problem appeared while it was broken.
-13. Break `entity-labels.json` in services. Every reference shows the registry error.
+13. Break `labels.json` in services. Every reference shows the registry error.
     Restore it afterwards.
 14. Reorder embeds so the numbering changes and save. References in other open panels
     show the new numbers.
@@ -120,3 +120,24 @@ Unless a check says otherwise, it uses any file with references. File names are 
 
 45. Open several files, including long chapters, and save each without editing it.
     `git status` in the content repo shows no change.
+
+## Claim nouns
+
+These need the content after the claim noun migration (`claim-label` on the entities
+of `scripts/migrate-claim-labels.yaml`, and the claim templates that read
+`target.label`).
+
+46. Open `definitions.gyuru-test`. A second dropdown under the label one shows
+    `gyűrűaxióma (ring-axiom)`. Choose `állítás (statement), default` and save:
+    `claim-label` is gone from the file. Choose `gyűrűaxióma (ring-axiom)` again and
+    save: `claim-label: ring-axiom` is back after `title` (after `label` when the file
+    has one), and `git diff` shows no change to the file.
+47. Open a theorem with no claim block. It has no claim noun dropdown. Add a claim
+    block: the dropdown appears.
+48. With a panel that cites one of `gyuru-test`'s claims open beside it, change the noun
+    and save. The reference shows the new noun without reopening the panel. Open the
+    reference's popup: the previews of the templates that read `target.label` show it
+    too.
+49. Put `claim-label: no-such-noun` in a definition's file and reload the content. The
+    dropdown shows `no-such-noun (unknown)`, marked invalid, with a hint that the site
+    build rejects it.

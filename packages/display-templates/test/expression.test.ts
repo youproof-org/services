@@ -92,6 +92,18 @@ test('a case key no locale declares is reported with what each locale declares',
   ])
 })
 
+test('a claim template may read and inflect the claim label, with a declared case key', () => {
+  const claimForm = (template: string) => checkTemplate(template, ['claim'], { links: 'at-most-one', cases: CASES })
+  assert.deepEqual(claimForm("[{target.index} {base('ine', target.label)}]{suffix('ine', target.label)} {target.label.canonical}"), [])
+  assert.deepEqual(claimForm("{base('acc', target.label)}"), [
+    "{base('acc', target.label)}: case 'acc' is not declared. 'hu' declares: ine, poss; 'en' declares: gen",
+  ])
+  assert.deepEqual(claimForm('{target.label}'), ['{target.label}: a label is not text: read its canonical word or inflect it'])
+  assert.deepEqual(checkTemplate("{base('ine', target.label)}", ['term'], { links: 'at-most-one', cases: CASES }), [
+    "{base('ine', target.label)}: a term target has no 'target.label'",
+  ])
+})
+
 test('fields, built-ins, arguments and links are checked', () => {
   assert.deepEqual(form('{target.parent.index}'), ["{target.parent.index}: a definition target has no 'target.parent'"])
   assert.deepEqual(form('{nope(target.index)}'), ["{nope(target.index)}: unknown built-in 'nope'. Known: the, capital, base, suffix, inflect"])
