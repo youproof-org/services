@@ -17,6 +17,7 @@ import {
 } from '@youproof.org/content-model'
 import {
   applyRuleset,
+  checkCollectionRulesets,
   fileReferenceTexts,
   readDisplayTemplateCollection,
   readReferences,
@@ -40,7 +41,7 @@ import {
 import localesData from '../../../apps/website/lib/i18n/locales.json'
 
 export { isExternalTarget, isPathTarget, parseRefTarget, refTargetKey, referenceTokens }
-export { applyRuleset, readRuleset, RulesetError, rulesetFileName }
+export { applyRuleset, checkCollectionRulesets, readRuleset, RulesetError, rulesetFileName }
 export { readTermMap, templateLabelCases }
 export type {
   DisplayTemplate,

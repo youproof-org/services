@@ -3285,10 +3285,33 @@ function checkLinkText(text) {
   checkLinks(brackets, "at-most-one", errors);
   return [...errors];
 }
+function rulesetsCalled(expr, out) {
+  if (expr.kind !== "call") return;
+  const ruleset = builtIn(expr.name)?.ruleset;
+  if (ruleset && !out.has(ruleset)) out.set(ruleset, expr.name);
+  for (const arg of expr.args) rulesetsCalled(arg, out);
+}
 function templateForms(template) {
   if (template.kind === "single") return [template.template];
   const { first, middle, last, only } = template.list.item;
   return only === void 0 ? [first, middle, last] : [first, middle, last, only];
+}
+function checkCollectionRulesets(collection, locale, rulesets) {
+  const errors = [];
+  for (const [name, template] of Object.entries(collection)) {
+    const needed = /* @__PURE__ */ new Map();
+    for (const form of templateForms(template)) {
+      for (const part of tokenize(form)) {
+        if (part.kind !== "expr") continue;
+        const parsed = parseExpr(part.source);
+        if (parsed) rulesetsCalled(parsed.value, needed);
+      }
+    }
+    for (const [ruleset, fn] of needed) {
+      if (!rulesets?.[ruleset]) errors.push(missingRulesetMessage(name, fn, ruleset, locale));
+    }
+  }
+  return errors;
 }
 function labelPathOf(expr) {
   if (expr?.kind !== "path" || expr.segments[0] !== "target") return void 0;
@@ -3925,6 +3948,7 @@ export {
   LOCALES,
   RulesetError,
   applyRuleset,
+  checkCollectionRulesets,
   fileLocale,
   isExternalTarget,
   isPathTarget,
