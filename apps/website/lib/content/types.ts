@@ -1,4 +1,4 @@
-import type { RefTarget, RefTargetKind } from '@youproof.org/content-model'
+import type { RefTarget, RefTargetKind, TermMap } from '@youproof.org/content-model'
 import type { DisplayTemplateCollection, LinkSegment, TextSegment } from '@youproof.org/display-templates'
 
 // ---------------------------------------------------------------------------
@@ -184,16 +184,7 @@ export type { Labels, InflectedForm } from '@youproof.org/content-model'
 // Term definitions
 // ---------------------------------------------------------------------------
 
-export interface TermDefinition {
-  display: string
-  canonical: string
-  // Localized fragment identifier, as for a claim: `#term-{slug}` on the node that
-  // introduces the term. Falls back to the term's map key when absent.
-  slug?: string
-  synonyms?: string[]
-}
-
-export type TermMap = Record<string, TermDefinition>
+export type { TermDefinition, TermMap, TermVariant } from '@youproof.org/content-model'
 
 // ---------------------------------------------------------------------------
 // Mathematical entity nodes

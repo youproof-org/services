@@ -28,7 +28,7 @@ import type {
   DisplayTemplateCollection,
   DisplayTemplateCollections,
 } from './types'
-import { parseRefTarget } from '@youproof.org/content-model'
+import { parseRefTarget, readTermMap } from '@youproof.org/content-model'
 
 // ---------------------------------------------------------------------------
 // Content directory
@@ -190,9 +190,12 @@ function inFile<T>(filePath: string, load: () => T): T {
   }
 }
 
-function toTermMap(raw: unknown): TermMap | undefined {
-  if (!raw || typeof raw !== 'object') return undefined
-  return raw as TermMap
+function toTermMap(raw: Record<string, unknown>): TermMap | undefined {
+  if (raw.terms === undefined || raw.terms === null) return undefined
+  const locale = readLocale(raw)
+  const { terms, errors } = readTermMap(raw.terms, { locale, cases: labelCases(locale) })
+  if (errors.length > 0) formatError(errors.join('\n  '))
+  return terms
 }
 
 function toStringArray(raw: unknown): string[] {
@@ -338,7 +341,7 @@ export function loadDefinition(filePath: string, namespace: string, templates: D
         title: raw.title as string | undefined,
         label: readLabel(raw, 'definition', readLocale(raw)),
         claimLabel: readClaimLabel(raw, readLocale(raw)),
-        terms: toTermMap(raw.terms),
+        terms: toTermMap(raw),
         ...bodyWithReferences(raw, templates),
       },
       rawRemarks: toStringArray(raw.remarks),
@@ -361,7 +364,7 @@ export function loadTheorem(filePath: string, namespace: string, templates: Disp
         title: raw.title as string | undefined,
         label: readLabel(raw, 'theorem', readLocale(raw)),
         claimLabel: readClaimLabel(raw, readLocale(raw)),
-        terms: toTermMap(raw.terms),
+        terms: toTermMap(raw),
         ...bodyWithReferences(raw, templates),
       },
       rawProofs: toStringArray(raw.proofs),
@@ -382,7 +385,7 @@ export function loadProof(filePath: string, namespace: string, templates: Displa
         namespace,
         title: raw.title as string | undefined,
         label: readLabel(raw, 'proof', readLocale(raw)),
-        terms: toTermMap(raw.terms),
+        terms: toTermMap(raw),
         ...bodyWithReferences(raw, templates),
       },
       rawRemarks: toStringArray(raw.remarks),
@@ -402,7 +405,7 @@ export function loadRemark(filePath: string, namespace: string, templates: Displ
         title: raw.title as string | undefined,
         label: readLabel(raw, 'remark', readLocale(raw)),
         claimLabel: readClaimLabel(raw, readLocale(raw)),
-        terms: toTermMap(raw.terms),
+        terms: toTermMap(raw),
         ...bodyWithReferences(raw, templates),
       },
     }
