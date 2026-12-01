@@ -4,8 +4,18 @@
 // the tests assert real graph invariants rather than facts about a fixture on disk.
 // Lives here rather than in one test file because both the knowledge-base tests and
 // the identifier-rule tests need the same starting point.
+import { fileURLToPath } from 'node:url'
+
 import { RAW_GRAPH_VERSION } from '../../lib/content/graph.ts'
-import { toRefTarget } from '../../lib/content/loader.ts'
+import { loadRuleset, toRefTarget } from '../../lib/content/loader.ts'
+
+/** The content repo's `content/rulesets`, as the tests need it: a copy in test/fixtures/rulesets. */
+export const FIXTURE_RULESETS_DIR = fileURLToPath(new URL('../fixtures/rulesets', import.meta.url))
+
+/** The Hungarian rulesets every `the()` in a fixture template reads. */
+export const HU_RULESETS = {
+  'definite-articles': loadRuleset(`${FIXTURE_RULESETS_DIR}/definite-articles.hu.yaml`),
+}
 
 const targetsOf = (fqns) => fqns.map((fqn) => toRefTarget(fqn, `test ref '${fqn}'`))
 
@@ -127,6 +137,7 @@ export function raw({ published = true, references = [], extraDefinitions = [], 
     ],
     standalones: [],
     displayTemplates: { hu: displayTemplates },
+    rulesets: { hu: HU_RULESETS },
   }
 }
 

@@ -1,5 +1,5 @@
 import type { RefTarget, RefTargetKind, TermMap } from '@youproof.org/content-model'
-import type { DisplayTemplateCollection, LinkSegment, TextSegment } from '@youproof.org/display-templates'
+import type { DisplayTemplateCollection, LinkSegment, LocaleRulesets, TextSegment } from '@youproof.org/display-templates'
 
 // ---------------------------------------------------------------------------
 // Content blocks
@@ -173,6 +173,9 @@ export type {
 
 /** Locale -> that locale's display template collection. */
 export type DisplayTemplateCollections = Record<string, DisplayTemplateCollection>
+
+/** Locale -> that locale's rulesets, keyed by ruleset name. */
+export type RulesetCollections = Record<string, LocaleRulesets>
 
 // ---------------------------------------------------------------------------
 // Labels

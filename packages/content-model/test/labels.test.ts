@@ -1,5 +1,5 @@
-// The label registry: the checks that keep a locale's variants inflecting
-// alike, and the lookups over a parsed registry.
+// The label registry: the checks on a locale's case keys and variants, and the
+// lookups over a parsed registry.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -62,10 +62,17 @@ test('a variant key that is not kebab-case is an error', () => {
   assert.deepEqual(validateLabelRegistry(r, ['hu']), ['hu.theorem.myLemma: variant key is not kebab-case'])
 })
 
-test('a variant missing a declared case is an error', () => {
+test('a variant may leave out declared cases, or define none', () => {
   const r = registry()
   delete r.hu.theorem.variants.theorem.cases.acc
-  assert.deepEqual(validateLabelRegistry(r, ['hu']), ["hu.theorem.theorem: missing case 'acc'"])
+  r.hu.remark.variants.remark.cases = {}
+  assert.deepEqual(validateLabelRegistry(r, ['hu']), [])
+})
+
+test('a defined case without a base is an error', () => {
+  const r = registry()
+  r.hu.theorem.variants.theorem.cases.acc = { base: '', suffix: 't' }
+  assert.deepEqual(validateLabelRegistry(r, ['hu']), ["hu.theorem.theorem: case 'acc' has no base"])
 })
 
 test('a variant defining an undeclared case is an error', () => {
@@ -99,9 +106,11 @@ test('the claim type is checked like an entity type', () => {
     "hu.claim: default 'property' is not one of its variants",
   ])
 
-  const missingCase = registry()
-  delete missingCase.hu.claim.variants.statement.cases.ine
-  assert.deepEqual(validateLabelRegistry(missingCase, ['hu']), ["hu.claim.statement: missing case 'ine'"])
+  const undeclaredCase = registry()
+  undeclaredCase.hu.claim.variants.statement.cases.to = { base: 'állítás', suffix: 'hoz' }
+  assert.deepEqual(validateLabelRegistry(undeclaredCase, ['hu']), [
+    "hu.claim.statement: case 'to' is not declared for 'hu'",
+  ])
 
   const missingType = registry() as Record<string, Partial<LabelRegistry[string]>>
   delete missingType.hu.claim

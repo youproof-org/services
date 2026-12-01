@@ -26,6 +26,7 @@ import {
   type DisplayTemplateList,
   type ReferenceDisplayOptions,
 } from '../src/index'
+import { HU_RULESETS } from './hu-rulesets'
 
 const labelType = (canonical: string, variants: Record<string, string> = {}): LabelType => ({
   default: 'main',
@@ -158,6 +159,8 @@ const templates: DisplayTemplateCollection = {
   in: single('in', "a [{target.index} {base('ine', target.label)}]{suffix('ine', target.label)}"),
   acc: single('acc', "[{base('acc', target.label)}]"),
   title: single('title', '{target.title}'),
+  'the-index': single('the-index', '{the(target.index)} [{target.index}]'),
+  'the-title': single('the-title', '{the(target.title)} [{target.index}]'),
   list: list('list', { count: { min: 2 }, order: 'sorted', item: forms(), before: '', after: '' }),
   'by-label': list('by-label', {
     count: { min: 2 },
@@ -170,7 +173,7 @@ const templates: DisplayTemplateCollection = {
   }),
 }
 
-const options: ReferenceDisplayOptions = { locale: 'hu', templates, content, registry }
+const options: ReferenceDisplayOptions = { locale: 'hu', templates, rulesets: HU_RULESETS, content, registry }
 
 function bracketed(segments: DisplaySegment<RefTarget>[] | undefined): string | undefined {
   return segments?.map((s) => (s.kind === 'link' ? `[${s.text}]` : s.text)).join('')
@@ -214,4 +217,17 @@ test('each reference that cannot render says why', () => {
     "'theorems.t' renders no link; every target renders exactly one.",
   ])
   assert.equal(resolveReference({ display: 'in', targets: [d] }, { ...options, templates: undefined }).error, "'in' is not a display template in 'hu'.")
+})
+
+test("the() applies the definite-articles ruleset of the file's locale, and says why it can't", () => {
+  const d = target('definitions.d')
+  assert.equal(bracketed(resolveReference({ display: 'the-index', targets: [d] }, options).segments), 'az [1.1.]')
+  assert.equal(
+    resolveReference({ display: 'the-index', targets: [d] }, { ...options, rulesets: undefined }).error,
+    "template 'the-index': the() needs the 'definite-articles' ruleset, and 'hu' has none: add definite-articles.hu.yaml.",
+  )
+  assert.equal(
+    resolveReference({ display: 'the-title', targets: [target('theorems.t')] }, options).error,
+    "no rule of the 'definite-articles' ruleset for 'hu' matches '' in template 'the-title': add a rule to definite-articles.hu.yaml.",
+  )
 })

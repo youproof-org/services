@@ -10,21 +10,29 @@ import {
   type LabelRegistry,
 } from '@youproof.org/content-model'
 import {
+  applyRuleset,
   fileReferenceTexts,
   readDisplayTemplateCollection,
   readReferences,
+  readRuleset,
   referenceTokens,
+  RulesetError,
+  rulesetFileName,
   type CollectionReadResult,
   type DisplayTemplateCollection,
   type LocaleCases,
   type ReferenceFileKind,
   type ReferenceItem,
   type ReferenceProblem,
+  type Ruleset,
+  type RulesetReadResult,
+  type RulesetRule,
 } from '@youproof.org/display-templates'
 import localesData from '../../../apps/website/lib/i18n/locales.json'
 
 export { isExternalTarget, isPathTarget, parseRefTarget, refTargetKey, referenceTokens }
-export type { DisplayTemplateCollection, ReferenceFileKind, ReferenceItem, ReferenceProblem }
+export { applyRuleset, readRuleset, RulesetError, rulesetFileName }
+export type { DisplayTemplateCollection, ReferenceFileKind, ReferenceItem, ReferenceProblem, Ruleset, RulesetReadResult, RulesetRule }
 
 /** The configured locales, from the website's `lib/i18n/locales.json`. The build reads a display template collection for each. */
 export const LOCALES: readonly string[] = localeCodes(localesData)

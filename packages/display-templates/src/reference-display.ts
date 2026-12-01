@@ -7,6 +7,7 @@ import {
 } from '@youproof.org/content-model'
 import { buildContext, groupKeys } from './context'
 import { TemplateCaseError } from './expression'
+import { RulesetError, type LocaleRulesets } from './rulesets'
 import type { ReferenceItem } from './references'
 import { DisplayListError, resolveDisplay, type ListMember } from './resolve'
 import { linkSegments } from './segments'
@@ -18,6 +19,8 @@ export interface ReferenceDisplayOptions {
   locale: string
   /** That locale's display template collection, or undefined when it has none. */
   templates: DisplayTemplateCollection | undefined
+  /** That locale's rulesets, which built-ins such as `the()` apply, or undefined when it has none. */
+  rulesets: LocaleRulesets | undefined
   content: ContentIndex
   registry: LabelRegistry
 }
@@ -73,9 +76,10 @@ function displaySegments(item: ReferenceItem, options: ReferenceDisplayOptions):
     })
   }
   try {
-    return { segments: resolveDisplay(template, members) }
+    return { segments: resolveDisplay(template, members, { template: item.display, locale, rulesets: options.rulesets }) }
   } catch (err) {
     if (err instanceof DisplayListError) return { error: `template '${item.display}': ${err.message}.` }
+    if (err instanceof RulesetError) return { error: `${err.message}.` }
     if (!(err instanceof TemplateCaseError)) throw err
     const caseLocale = item.targets.map((target) => targetLabelLocale(target, content)).find(Boolean)
     const declared = caseLocale ? ` '${caseLocale}' declares: ${labelCases(registry, caseLocale).join(', ')}.` : ''

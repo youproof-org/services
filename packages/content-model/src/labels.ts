@@ -3,10 +3,10 @@
  * types are the KB entity types plus `claim`, the word for a claim, which is not a
  * KB entity. An entity names one of its type's variants (a theorem can be a
  * `lemma`), or gets the type's `default`. A canonical word is lowercase except for
- * a leading capital on a proper noun. Variant keys are language-independent; each
- * locale declares the case keys it inflects for, and every variant in that locale
- * defines exactly those, so a display template's case is valid for any target in
- * the locale.
+ * a leading capital on a proper noun. Variant keys are language-independent. Each
+ * locale declares the case keys it inflects for, and a variant defines only the
+ * ones its references need, so a template that reads a case a target's variant
+ * lacks fails when that reference resolves, not when the registry loads.
  *
  * The registry is data (the website's lib/i18n/labels.json); everything here
  * takes it parsed, so a reader can load it from wherever it lives.
@@ -76,11 +76,7 @@ export function validateLabelRegistry(registry: LabelRegistry, locales: readonly
         else if (!isLowercaseAfterFirstLetter(variant.canonical)) {
           errors.push(`${where}: canonical '${variant.canonical}' is not lowercase after its first letter`)
         }
-        const defined = Object.keys(variant.cases ?? {})
-        for (const key of declared) {
-          if (!defined.includes(key)) errors.push(`${where}: missing case '${key}'`)
-        }
-        for (const key of defined) {
+        for (const key of Object.keys(variant.cases ?? {})) {
           if (!declared.includes(key)) errors.push(`${where}: case '${key}' is not declared for '${locale}'`)
           else if (!variant.cases[key].base) errors.push(`${where}: case '${key}' has no base`)
         }

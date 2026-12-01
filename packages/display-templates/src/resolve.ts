@@ -1,4 +1,4 @@
-import { resolveTemplate } from './expression'
+import { resolveTemplate, type TemplateResolveOptions } from './expression'
 import { joinSegments, linkSegments } from './segments'
 import type {
   DisplaySegment,
@@ -31,8 +31,13 @@ export class DisplayListError extends Error {
 }
 
 /** A single-target template, resolved against its target's context. */
-export function resolveSingle<T>(template: string, target: T, context: TemplateContext): DisplaySegment<T>[] {
-  return linkSegments(resolveTemplate(template, context).trim(), target)
+export function resolveSingle<T>(
+  template: string,
+  target: T,
+  context: TemplateContext,
+  options: TemplateResolveOptions,
+): DisplaySegment<T>[] {
+  return linkSegments(resolveTemplate(template, context, options).trim(), target)
 }
 
 function describeCount({ min, max }: DisplayTemplateList['count']): string {
@@ -100,7 +105,11 @@ function separatorBefore(index: number, size: number, separators: DisplayTemplat
  * groups in the order of their first member. Positions, and so the item forms and
  * separators, count within each group.
  */
-export function resolveList<T>(list: DisplayTemplateList, members: readonly ListMember<T>[]): DisplaySegment<T>[] {
+export function resolveList<T>(
+  list: DisplayTemplateList,
+  members: readonly ListMember<T>[],
+  options: TemplateResolveOptions,
+): DisplaySegment<T>[] {
   checkMembers(list.count, members)
   const ordered = list.order === 'sorted' ? [...members].sort((a, b) => a.position - b.position) : members
   const groups = groupMembers(ordered, list.groupBy)
@@ -109,7 +118,7 @@ export function resolveList<T>(list: DisplayTemplateList, members: readonly List
     if (g > 0 && list.group) parts.push({ kind: 'text', text: separatorBefore(g, groups.length, list.group) })
     group.forEach((member, i) => {
       if (i > 0) parts.push({ kind: 'text', text: separatorBefore(i, group.length, list.item) })
-      parts.push(...resolveSingle(formAt(list.item, i, group.length), member.target, member.context))
+      parts.push(...resolveSingle(formAt(list.item, i, group.length), member.target, member.context, options))
     })
   })
   parts.push({ kind: 'text', text: list.after })
@@ -117,10 +126,14 @@ export function resolveList<T>(list: DisplayTemplateList, members: readonly List
 }
 
 /** A collection template, single or list, resolved against a reference's targets. */
-export function resolveDisplay<T>(template: DisplayTemplate, members: readonly ListMember<T>[]): DisplaySegment<T>[] {
-  if (template.kind === 'list') return resolveList(template.list, members)
+export function resolveDisplay<T>(
+  template: DisplayTemplate,
+  members: readonly ListMember<T>[],
+  options: TemplateResolveOptions,
+): DisplaySegment<T>[] {
+  if (template.kind === 'list') return resolveList(template.list, members, options)
   const error = targetCountError(template, members.length)
   if (error) throw new DisplayListError(`the template ${error}`)
   const [member] = members
-  return resolveSingle(template.template, member.target, member.context)
+  return resolveSingle(template.template, member.target, member.context, options)
 }

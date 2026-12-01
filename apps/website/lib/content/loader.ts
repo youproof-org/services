@@ -8,7 +8,10 @@ import {
   fileReferenceTexts,
   readDisplayTemplateCollection,
   readReferences as readReferenceList,
+  readRuleset,
+  rulesetFileName,
   type ReferenceFileKind,
+  type Ruleset,
 } from '@youproof.org/display-templates'
 import type {
   RefTarget,
@@ -27,6 +30,7 @@ import type {
   SectionNode,
   DisplayTemplateCollection,
   DisplayTemplateCollections,
+  RulesetCollections,
 } from './types'
 import { parseRefTarget, readTermMap } from '@youproof.org/content-model'
 
@@ -691,5 +695,47 @@ export function loadDisplayTemplates(filePath: string): DisplayTemplateCollectio
     const { collection, errors } = readDisplayTemplateCollection(raw, { cases: LOCALE_CASES })
     if (errors.length > 0) formatError(errors.join('\n  '))
     return collection
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Rulesets
+// ---------------------------------------------------------------------------
+
+export function rulesetsDir(contentDir: string): string {
+  return path.join(contentDir, 'rulesets')
+}
+
+/**
+ * Every ruleset in `content/rulesets`, by locale and then name, from files named
+ * `{ruleset-name}.{locale}.yaml`. A missing folder holds none, and any other file
+ * in it fails the load.
+ */
+export function loadRulesetCollections(contentDir: string): RulesetCollections {
+  const collections: RulesetCollections = Object.fromEntries(LOCALES.map((locale) => [locale, {}]))
+  const dir = rulesetsDir(contentDir)
+  if (!fs.existsSync(dir)) return collections
+  const entries = fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => !entry.name.startsWith('.'))
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const file = path.join(dir, entry.name)
+    const ruleset = loadRuleset(file)
+    collections[ruleset.locale] = { ...collections[ruleset.locale], [ruleset.name]: ruleset }
+  }
+  return collections
+}
+
+/** Reads one ruleset file, its name and locale taken from the file name, and reports every invalid rule in it at once. */
+export function loadRuleset(filePath: string): Ruleset {
+  return inFile(filePath, () => {
+    const named = rulesetFileName(path.basename(filePath))
+    if (!named || !fs.statSync(filePath).isFile()) {
+      formatError('a ruleset file is named {ruleset-name}.{locale}.yaml, with a kebab-case ruleset name')
+    }
+    if (!(LOCALES as readonly string[]).includes(named.locale)) {
+      formatError(`'${named.locale}' is not a configured locale. Configured: ${LOCALES.join(', ')}`)
+    }
+    const { ruleset, errors } = readRuleset(yaml.load(fs.readFileSync(filePath, 'utf-8')), named.name, named.locale)
+    if (!ruleset) formatError(errors.join('\n  '))
+    return ruleset
   })
 }
