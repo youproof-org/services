@@ -46,11 +46,14 @@ function capital(_options: TemplateResolveOptions, val: ContextValue): string {
  */
 export class TemplateCaseError extends Error {
   readonly caseKey: string
+  /** The label the case was looked up in, so a caller can tell which target's label lacks it. */
+  readonly label: ContextObject | undefined
 
-  constructor(caseKey: string, message: string) {
+  constructor(caseKey: string, message: string, label?: ContextObject) {
     super(message)
     this.name = 'TemplateCaseError'
     this.caseKey = caseKey
+    this.label = label
   }
 }
 
@@ -60,9 +63,9 @@ function getCaseObj(inflCase: ContextValue, labels: ContextValue): ContextObject
   if (typeof cases !== 'object') {
     throw new TemplateCaseError(key, `case '${key}' is applied to something that is not a label`)
   }
-  const caseVal = cases[key]
+  const caseVal = Object.prototype.hasOwnProperty.call(cases, key) ? cases[key] : undefined
   if (typeof caseVal !== 'object') {
-    throw new TemplateCaseError(key, `case '${key}' is not declared`)
+    throw new TemplateCaseError(key, `the label has no case '${key}'`, labels as ContextObject)
   }
   return caseVal
 }

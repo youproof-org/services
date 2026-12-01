@@ -10,6 +10,7 @@ import {
   type LabelType,
   type OutlineBlock,
   type OutlineEntity,
+  type OutlineTerm,
   type RefTarget,
 } from '@youproof.org/content-model'
 import {
@@ -45,6 +46,16 @@ const registry: LabelRegistry = {
     claim: labelType('állítás', { 'ring-axiom': 'gyűrűaxióma' }),
   },
 }
+registry.hu.theorem.variants.bare = { canonical: 'segédtétel', cases: {} }
+
+const unitTerm: OutlineTerm = {
+  key: 'x',
+  default: 'egysegelem',
+  variants: {
+    egysegelem: { canonical: 'egységelem', synonym: true, cases: { ine: { base: 'egységelem', suffix: 'ben' } } },
+    egyseg: { canonical: 'egység' },
+  },
+}
 
 const embed = (type: string, fqn: string): OutlineBlock => ({ type: 'embed', target: { type, fqn } })
 
@@ -74,9 +85,10 @@ const content = indexContent({
     },
   ],
   entities: new Map<string, OutlineEntity>([
-    ['definitions.d', entity('definition', { title: 'Gyűrű', body: [{ type: 'claim', name: 'c1' }, { type: 'narrative' }, { type: 'claim', name: 'c2' }], terms: ['x'] })],
+    ['definitions.d', entity('definition', { title: 'Gyűrű', body: [{ type: 'claim', name: 'c1' }, { type: 'narrative' }, { type: 'claim', name: 'c2' }], terms: [unitTerm] })],
     ['theorems.t', entity('theorem', { body: [{ type: 'claim', name: 'a' }], claimLabel: 'ring-axiom' })],
     ['theorems.l', entity('theorem', { label: 'lemma' })],
+    ['theorems.s', entity('theorem', { label: 'bare', body: [{ type: 'claim', name: 'a' }] })],
     ['theorems.t.proofs.p', entity('proof')],
     ['theorems.t.remarks.r', entity('remark', { attached: true })],
   ]),
@@ -84,7 +96,7 @@ const content = indexContent({
 })
 
 const target = (fqn: string): RefTarget => parseRefTarget(fqn, 'test')
-const context = (fqn: string) => buildContext(target(fqn), content, registry)
+const context = (fqn: string, variant?: string) => buildContext(target(fqn), content, registry, variant)
 
 function shapeOf(value: ContextValue): unknown {
   if (typeof value === 'string') return 'text'
@@ -137,10 +149,21 @@ test('a context carries the numbers, titles and labels the content gives its tar
   assert.equal(context('articles.article')?.target.title, 'A article')
 })
 
+test("a term's label is the variant its reference names, or the term's default", () => {
+  assert.deepEqual(context('definitions.d.terms.x')?.target, {
+    type: 'term',
+    name: 'x',
+    label: { canonical: 'egységelem', cases: { ine: { base: 'egységelem', suffix: 'ben' } } },
+    parent: { index: '1.1.', label: { canonical: 'definíció', cases: { ine: { base: 'definíció', suffix: 'ban' } } } },
+  })
+  assert.deepEqual(context('definitions.d.terms.x', 'egyseg')?.target.label, { canonical: 'egység', cases: {} })
+})
+
 test('a target the content does not hold, a part and a URL have no context', () => {
-  for (const fqn of ['books.b.chapters.nope', 'definitions.d.claims.nope', 'definitions.nope.terms.x', 'books.b.parts.p', 'pages.nope', 'https://example.org']) {
+  for (const fqn of ['books.b.chapters.nope', 'definitions.d.claims.nope', 'definitions.nope.terms.x', 'definitions.d.terms.nope', 'books.b.parts.p', 'pages.nope', 'https://example.org']) {
     assert.equal(context(fqn), null, fqn)
   }
+  assert.equal(context('definitions.d.terms.x', 'nope'), null)
 })
 
 test('group keys name the type, the owning entity of a claim and the label variant of an entity', () => {
@@ -152,6 +175,8 @@ test('group keys name the type, the owning entity of a claim and the label varia
 
 const single = (name: string, template: string): DisplayTemplate => ({ name, targets: ['definition', 'theorem'], kind: 'single', template })
 
+const forTargets = (name: string, targets: DisplayTemplate['targets'], template: string): DisplayTemplate => ({ name, targets, kind: 'single', template })
+
 const list = (name: string, spec: DisplayTemplateList): DisplayTemplate => ({ name, targets: ['theorem'], kind: 'list', list: spec })
 const forms = () => ({ first: '[{target.index}]', middle: '[{target.index}]', last: '[{target.index}]', separator: ', ', lastSeparator: ' és ' })
 
@@ -161,6 +186,10 @@ const templates: DisplayTemplateCollection = {
   title: single('title', '{target.title}'),
   'the-index': single('the-index', '{the(target.index)} [{target.index}]'),
   'the-title': single('the-title', '{the(target.title)} [{target.index}]'),
+  'term-label': forTargets('term-label', ['term'], '[{target.label.canonical}]'),
+  'term-label-ine': forTargets('term-label-ine', ['term'], "[{base('ine', target.label)}]{suffix('ine', target.label)}"),
+  'claim-ine': forTargets('claim-ine', ['claim'], "[{base('ine', target.label)}]"),
+  'claim-parent-ine': forTargets('claim-parent-ine', ['claim'], "[{target.index}] {base('ine', target.parent.label)}"),
   list: list('list', { count: { min: 2 }, order: 'sorted', item: forms(), before: '', after: '' }),
   'by-label': list('by-label', {
     count: { min: 2 },
@@ -230,4 +259,46 @@ test("the() applies the definite-articles ruleset of the file's locale, and says
     resolveReference({ display: 'the-title', targets: [target('theorems.t')] }, options).error,
     "no rule of the 'definite-articles' ruleset for 'hu' matches '' in template 'the-title': add a rule to definite-articles.hu.yaml.",
   )
+})
+
+test("a term reference renders the variant it names, or the term's default", () => {
+  const x = target('definitions.d.terms.x')
+  assert.equal(bracketed(resolveReference({ display: 'term-label', targets: [x] }, options).segments), '[egységelem]')
+  assert.equal(bracketed(resolveReference({ display: 'term-label-ine', targets: [x] }, options).segments), '[egységelem]ben')
+  assert.equal(bracketed(resolveReference({ display: 'term-label', variant: 'egyseg', targets: [x] }, options).segments), '[egység]')
+})
+
+test('a variant the term lacks, on a target that is not a term, or on a text item fails', () => {
+  const x = target('definitions.d.terms.x')
+  const errors = resolveReferences(
+    [
+      { display: 'term-label', variant: 'nope', targets: [x] },
+      { display: 'in', variant: 'egyseg', targets: [target('definitions.d')] },
+      { text: '[egység]', variant: 'egyseg', targets: [x] },
+    ],
+    options,
+  ).map((resolved) => resolved.error)
+  assert.deepEqual(errors, [
+    "term 'definitions.d.terms.x' has no variant 'nope'. Its variants: egysegelem, egyseg.",
+    "'variant' names a variant of a term, and 'definitions.d' is a definition.",
+    "a 'text' item has no 'variant': name a term template in 'display' to render a variant.",
+  ])
+})
+
+test('a case the target\'s variant does not define names the term, the variant and the case, or the label variant', () => {
+  const errors = resolveReferences(
+    [
+      { display: 'term-label-ine', variant: 'egyseg', targets: [target('definitions.d.terms.x')] },
+      { display: 'in', targets: [target('theorems.s')] },
+      { display: 'claim-parent-ine', targets: [target('theorems.s.claims.a')] },
+      { display: 'claim-ine', targets: [target('theorems.s.claims.a')] },
+    ],
+    { ...options, registry: { hu: { ...registry.hu, claim: { default: 'main', variants: { main: { canonical: 'állítás', cases: {} } } } } } },
+  ).map((resolved) => resolved.error)
+  assert.deepEqual(errors, [
+    "term 'definitions.d.terms.x' has no case 'ine' in its variant 'egyseg': add the case to the variant's 'cases'.",
+    "the theorem label 'bare' in 'hu', which 'theorems.s' renders, has no case 'ine'.",
+    "the theorem label 'bare' in 'hu', which 'theorems.s' renders, has no case 'ine'.",
+    "the claim label 'main' in 'hu', which 'theorems.s.claims.a' renders, has no case 'ine'.",
+  ])
 })

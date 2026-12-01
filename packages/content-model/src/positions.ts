@@ -24,7 +24,7 @@ export function buildContentPositions(outline: ContentOutline): Map<string, numb
     const entity = outline.entities.get(fqn)
     if (!entity) return
     for (const block of entity.body) if (block.type === 'claim' && block.name !== undefined) place(fqnJoin(fqn, 'claim', block.name))
-    for (const termKey of entity.terms) place(fqnJoin(fqn, 'term', termKey))
+    for (const term of entity.terms) place(fqnJoin(fqn, 'term', term.key))
   }
   const scan = (blocks: readonly OutlineBlock[]) => {
     for (const block of blocks) {

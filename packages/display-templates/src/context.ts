@@ -5,7 +5,10 @@ import {
   type ContentIndex,
   type LabelRegistry,
   type OutlineEntity,
+  type OutlineTerm,
+  type PathRefTarget,
   type RefTarget,
+  type TermVariant,
 } from '@youproof.org/content-model'
 import type { ListMember } from './resolve'
 import type { ContextObject, DisplayTemplateGroupBy, TemplateContext } from './types'
@@ -14,12 +17,30 @@ function labelContext(registry: LabelRegistry, entity: OutlineEntity): ContextOb
   return labels(registry, entity.locale, entity.type, entity.label) as unknown as ContextObject
 }
 
+const hasOwn = (record: object, key: string): boolean => Object.prototype.hasOwnProperty.call(record, key)
+
+/** The term a term target names, or undefined when the content doesn't hold it. */
+export function outlineTerm(target: PathRefTarget, content: ContentIndex): OutlineTerm | undefined {
+  return content.entities.get(target.parentFqn)?.terms.find((term) => term.key === target.name)
+}
+
+/** The variant of `term` named `name`, or undefined when the term has none by that name. */
+export function termVariant(term: OutlineTerm, name: string): TermVariant | undefined {
+  return hasOwn(term.variants, name) ? term.variants[name] : undefined
+}
+
 /**
  * The context a template reads for one target, in the shapes `TEMPLATE_CONTEXT_SHAPES`
- * declares. Null when the content doesn't hold the target, or when nothing renders
- * its type (a part, or an external URL).
+ * declares. A term target's `label` is its `variant`, or the term's default when
+ * that is absent. Null when the content doesn't hold the target or the variant, or
+ * when nothing renders its type (a part, or an external URL).
  */
-export function buildContext(target: RefTarget, content: ContentIndex, registry: LabelRegistry): TemplateContext | null {
+export function buildContext(
+  target: RefTarget,
+  content: ContentIndex,
+  registry: LabelRegistry,
+  variant?: string,
+): TemplateContext | null {
   if (target.type === 'book') {
     const book = content.books.get(target.fqn)
     if (!book) return null
@@ -66,11 +87,15 @@ export function buildContext(target: RefTarget, content: ContentIndex, registry:
 
   if (target.type === 'term') {
     const parent = content.entities.get(target.parentFqn)
-    if (!parent) return null
+    const term = outlineTerm(target, content)
+    if (!parent || !term) return null
+    const chosen = termVariant(term, variant ?? term.default)
+    if (!chosen) return null
     return {
       target: {
         type: 'term',
         name: target.name,
+        label: { canonical: chosen.canonical, cases: (chosen.cases ?? {}) as unknown as ContextObject },
         parent: {
           index: content.embedding.get(target.parentFqn)?.index ?? '',
           label: labelContext(registry, parent),

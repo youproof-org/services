@@ -47,6 +47,8 @@ const TEMPLATES = {
   'index-label': single(['theorem'], '[{target.index} {capital(target.label.canonical)}]'),
   'link-first-ine': single(['theorem'], "[{base('ine', target.label)}]{suffix('ine', target.label)}"),
   'proof-title': single(['proof'], '{target.title}'),
+  'term-label': single(['term'], '[{target.label.canonical}]'),
+  'term-label-ine': single(['term'], "[{base('ine', target.label)}]{suffix('ine', target.label)}"),
   'the-entities': list({
     targets: ['definition', 'theorem'],
     groupBy: 'label',
@@ -233,6 +235,44 @@ function rejects(references, problem) {
     (err) => err.message.startsWith('Reference [0] in definition "def-egy": ') && problem.test(err.message),
   )
 }
+
+/** The theorem's references, against a definition whose term has a default variant and one other. */
+function termRefsOf(references) {
+  const data = raw({
+    displayTemplates: TEMPLATES,
+    terms: {
+      'first-term': {
+        slug: 'elso-fogalom',
+        display: '[első]',
+        default: 'elso-fogalom',
+        variants: {
+          'elso-fogalom': { canonical: 'első fogalom', cases: { ine: { base: 'első fogalom', suffix: 'ban' } } },
+          elso: { canonical: 'első' },
+        },
+      },
+    },
+  })
+  data.theorems[0].body = [narrative(references.map((_, i) => `[${i}]`).join(' '))]
+  data.theorems[0].references = references
+  return buildGraphFromRaw(data).theorems.get('theorems.tetel-egy').references
+}
+
+const termTpl = (display, variant) => ({ ...tpl(display, 'definitions.def-egy.terms.first-term'), ...(variant ? { variant } : {}) })
+
+test('a term reference renders the variant it names, or the default, through the template', () => {
+  const refs = termRefsOf([termTpl('term-label'), termTpl('term-label', 'elso'), termTpl('term-label-ine')])
+  assert.deepEqual(refs.map((entry) => shape(entry.segments)), ['[első fogalom]', '[első]', '[első fogalom]|ban'])
+})
+
+test('a variant the term lacks, or a case its variant does not define, fails the build', () => {
+  const failsWith = (item, problem) =>
+    assert.throws(
+      () => termRefsOf([item]),
+      (err) => err.message.startsWith('Reference [0] in theorem "tetel-egy": ') && problem.test(err.message),
+    )
+  failsWith(termTpl('term-label', 'nincs'), /term 'definitions\.def-egy\.terms\.first-term' has no variant 'nincs'\. Its variants: elso-fogalom, elso\./)
+  failsWith(termTpl('term-label-ine', 'elso'), /term 'definitions\.def-egy\.terms\.first-term' has no case 'ine' in its variant 'elso'/)
+})
 
 test('a display that is not a template of the file\'s locale fails the build', () => {
   rejects([tpl('nincs-ilyen', 'theorems.tetel-egy')], /'nincs-ilyen' is not a display template in 'hu'/)

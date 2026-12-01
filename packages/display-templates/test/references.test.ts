@@ -34,6 +34,7 @@ const TEMPLATES: Record<string, DisplayTemplateCollection> = {
         after: '',
       },
     },
+    'term-label': { kind: 'single', name: 'term-label', targets: ['term'], template: '[{target.label.canonical}]' },
   },
   en: {
     'english-only': { kind: 'single', name: 'english-only', targets: ['theorem'], template: '[{target.index}]' },
@@ -122,7 +123,7 @@ test('an item has exactly one of target and targets, and exactly one of display 
     /reference \[3\]: an item has exactly one of 'display' and 'text'/,
     /reference \[4\]: 'targets' must be a non-empty list/,
     /reference \[5\]: 'text' must be non-empty link text/,
-    /reference \[6\]: unknown key 'case'\. Known: display, text, target, targets/,
+    /reference \[6\]: unknown key 'case'\. Known: display, text, variant, target, targets/,
     /reference \[7\]: an item is a mapping/,
   )
 })
@@ -158,6 +159,32 @@ test('a text item has one target', () => {
   rejects(
     definition('references:\n  - { text: a tételek, targets: [theorems.t, theorems.u] }\n', '[0]'),
     /reference \[0\]: a 'text' item has one target\. Several targets need a list template in 'display'/,
+  )
+})
+
+test('a display item on a term reads its variant, and the default needs none', () => {
+  const references = load(definition(
+    'references:\n' +
+      '  - { display: term-label, variant: kongruencia, target: theorems.t.terms.congruence }\n' +
+      '  - { display: term-label, target: theorems.t.terms.congruence }\n',
+    '[0] [1]',
+  ))
+  assert.equal(references[0]?.variant, 'kongruencia')
+  assert.ok(references[1] && !('variant' in references[1]))
+})
+
+test('a variant on a text item, on a target that is not a term, or that is not a name fails', () => {
+  rejects(
+    definition(
+      'references:\n' +
+        '  - { text: "[kongruencia]", variant: kongruencia, target: theorems.t.terms.congruence }\n' +
+        '  - { display: the-index-label, variant: lemma, target: theorems.t }\n' +
+        '  - { display: term-label, variant: "", target: theorems.t.terms.congruence }\n',
+      '[0] [1] [2]',
+    ),
+    /reference \[0\]: a 'text' item has no 'variant': name a term template in 'display' to render a variant/,
+    /reference \[1\]: 'variant' names a variant of a term, and 'theorems\.t' is a theorem/,
+    /reference \[2\]: 'variant' must name a variant of the target term/,
   )
 })
 

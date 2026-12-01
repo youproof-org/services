@@ -19,6 +19,8 @@ import {
 const embed = (fqn: string): OutlineBlock => ({ type: 'embed', target: { type: fqn.split('.').slice(-2)[0].replace(/s$/, ''), fqn } })
 const narrative: OutlineBlock = { type: 'narrative' }
 
+const term = (key: string) => ({ key, default: key, variants: { [key]: { canonical: key } } })
+
 function entity(type: OutlineEntity['type'], extra: Partial<OutlineEntity> = {}): OutlineEntity {
   return { type, locale: 'hu', body: [], terms: [], attached: false, ...extra }
 }
@@ -56,7 +58,7 @@ const book = { name: 'b', title: 'Könyv', parts: [{ name: 'p1', chapters: [c1, 
 const outline: ContentOutline = {
   books: [book],
   entities: new Map<string, OutlineEntity>([
-    ['definitions.d1', entity('definition', { body: [narrative, { type: 'claim', name: 'c' }], terms: ['t'] })],
+    ['definitions.d1', entity('definition', { body: [narrative, { type: 'claim', name: 'c' }], terms: [term('t'), term('a')] })],
     ['definitions.nested', entity('definition')],
     ['definitions.epilogue', entity('definition')],
     ['definitions.d3', entity('definition')],
@@ -103,6 +105,7 @@ test('positions follow reading order: an entity is followed by its claims and te
     'definitions.d1',
     'definitions.d1.claims.c',
     'definitions.d1.terms.t',
+    'definitions.d1.terms.a',
     'books.b.chapters.c1.sections.s1',
     'theorems.t1',
     'definitions.nested',
@@ -120,7 +123,7 @@ test('positions follow reading order: an entity is followed by its claims and te
     'articles.a',
     'articles.a.sections.x',
   ])
-  assert.deepEqual([...buildContentPositions(outline).values()], [...Array(22).keys()])
+  assert.deepEqual([...buildContentPositions(outline).values()], [...Array(23).keys()])
 })
 
 test('the index looks up books, chapters and sections by name, with their numbers', () => {
@@ -130,5 +133,5 @@ test('the index looks up books, chapters and sections by name, with their number
   assert.deepEqual(content.sections.get('books.b.chapters.c2.sections.s1'), { section: c2.sections[0], index: '2.1.' })
   assert.equal(content.sections.get('articles.a.sections.x'), undefined)
   assert.equal(content.embedding.get('theorems.t2')?.index, '2.1.')
-  assert.equal(content.positions.get('articles.a'), 20)
+  assert.equal(content.positions.get('articles.a'), 21)
 })

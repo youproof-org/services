@@ -258,6 +258,15 @@ test('group-by must be supported by every target type', () => {
   rejects(GROUPED('label', '[theorem, claim, section]'), 'g', "'list.group-by: label' does not apply to claim, section")
 })
 
+test('a list template may not take terms, and a single term template may', () => {
+  const termList = (targets: string) =>
+    `terms:\n  targets: ${targets}\n  list:\n    count: 2\n    item:\n      first: "[{target.name}]"\n      separator: ", "\n`
+  rejects(termList('[term]'), 'terms', "a list template doesn't take 'term' targets: a reference to a term has one target")
+  rejects(termList('[theorem, term]'), 'terms', "a list template doesn't take 'term' targets")
+  assert.deepEqual(load(termList('[theorem]')).terms.targets, ['theorem'])
+  assert.equal(load("term-label:\n  targets: [term]\n  template: '[{target.label.canonical}]'\n")['term-label'].kind, 'single')
+})
+
 test('order is absent or authored', () => {
   rejects(LIST(`    count: 2\n    order: sorted\n${ITEM}`), 'the-chapters', "'list.order' is either absent")
 })

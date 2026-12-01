@@ -155,6 +155,12 @@ class TemplateReader {
       const template = this.readForm(raw.template, 'template', targets, this.itemForm, problems)
       return template === undefined ? undefined : { kind: 'single', name, targets, template }
     }
+    if (targets.includes('term')) {
+      problems.push(
+        "a list template doesn't take 'term' targets: a reference to a term has one target, " +
+          'so a chain of terms is one reference per term',
+      )
+    }
     const list = this.readList(raw.list, targets, problems)
     return list && { kind: 'list', name, targets, list }
   }

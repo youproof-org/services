@@ -10,9 +10,11 @@ import {
   resolveTemplate,
   segmentsText,
   TemplateCaseError,
+  templateLabelCases,
   TEMPLATE_CONTEXT_SHAPES,
   TEMPLATE_TARGET_TYPES,
   type TemplateContext,
+  type DisplayTemplate,
 } from '../src/index'
 import { hu } from './hu-rulesets'
 
@@ -67,7 +69,11 @@ test('an unknown built-in throws', () => {
 test('a case the label does not have, or a case applied to something else, throws a TemplateCaseError', () => {
   assert.throws(
     () => resolveTemplate("{base('acc', target.label)}", ctx, hu()),
-    (err) => err instanceof TemplateCaseError && err.caseKey === 'acc' && /case 'acc' is not declared/.test(err.message),
+    (err) =>
+      err instanceof TemplateCaseError &&
+      err.caseKey === 'acc' &&
+      err.label === ctx.target.label &&
+      /the label has no case 'acc'/.test(err.message),
   )
   assert.throws(
     () => resolveTemplate("{base('ine', target.index)}", ctx, hu()),
@@ -102,9 +108,12 @@ test('a claim template may read and inflect the claim label, with a declared cas
     "{base('acc', target.label)}: case 'acc' is not declared. 'hu' declares: ine, poss; 'en' declares: gen",
   ])
   assert.deepEqual(claimForm('{target.label}'), ['{target.label}: a label is not text: read its canonical word or inflect it'])
-  assert.deepEqual(checkTemplate("{base('ine', target.label)}", ['term'], { links: 'at-most-one', cases: CASES }), [
-    "{base('ine', target.label)}: a term target has no 'target.label'",
-  ])
+})
+
+test('a term template may read and inflect the chosen variant as target.label', () => {
+  const termForm = (template: string) => checkTemplate(template, ['term'], { links: 'at-most-one', cases: CASES })
+  assert.deepEqual(termForm("[{base('ine', target.label)}]{suffix('ine', target.label)} {target.label.canonical}"), [])
+  assert.deepEqual(termForm('{target.index}'), ["{target.index}: a term target has no 'target.index'"])
 })
 
 test('fields, built-ins, arguments and links are checked', () => {
@@ -212,4 +221,27 @@ test('literal link text may mark one link and holds no expression', () => {
 
 test('the text of a display is its segments without link markup', () => {
   assert.equal(segmentsText(linkSegments('az [1.2. Definíció]ban', 't')), 'az 1.2. Definícióban')
+})
+
+test('templateLabelCases lists the case keys a template reads from target.label and target.parent.label, in every form of a list', () => {
+  const single: DisplayTemplate = {
+    kind: 'single',
+    name: 'the-term-label-ine',
+    targets: ['term'],
+    template: "{the(base('ine', target.label))} [{base('ine', target.label)}]{suffix('ine', target.label)} {inflect('poss', target.label)}",
+  }
+  assert.deepEqual(templateLabelCases(single), { label: ['ine', 'poss'], parentLabel: [] })
+  const list: DisplayTemplate = {
+    kind: 'list',
+    name: 'claims',
+    targets: ['claim'],
+    list: {
+      count: { min: 2 },
+      order: 'sorted',
+      item: { first: "[{target.index} {base('ine', target.parent.label)}]", middle: '[{target.index}]', last: "[{target.index} {inflect('ela', target.label)}]", separator: ', ', lastSeparator: ' és ' },
+      before: '',
+      after: '',
+    },
+  }
+  assert.deepEqual(templateLabelCases(list), { label: ['ela'], parentLabel: ['ine'] })
 })

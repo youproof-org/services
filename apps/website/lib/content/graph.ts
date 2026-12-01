@@ -263,7 +263,7 @@ export interface RawStandaloneEntry {
  * schema, so a cache written by an older build would otherwise rehydrate nodes
  * that silently lack the new fields.
  */
-export const RAW_GRAPH_VERSION = 7
+export const RAW_GRAPH_VERSION = 8
 
 export interface RawGraphData {
   version: number

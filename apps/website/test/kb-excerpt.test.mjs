@@ -13,7 +13,7 @@ const { kbExcerpt } = excerptModule.default ?? excerptModule
 const { buildGraphFromRaw } = graphModule.default ?? graphModule
 
 import { linkSegments } from '@youproof.org/display-templates'
-import { raw } from './support/raw-graph.mjs'
+import { oneWordTerm, raw, termMap } from './support/raw-graph.mjs'
 
 /** A node with just the fields the excerpt reads. */
 const node = (body, { references, terms } = {}) => ({
@@ -56,7 +56,7 @@ test('a reference and a term become the words they display', () => {
   const excerpt = kbExcerpt(
     node([narrative('Legyen $R$ egy [0], amelyben van [[unit]].')], {
       references: [external('gyűrű')],
-      terms: { unit: { display: '[egység]', canonical: 'egység' } },
+      terms: termMap({ unit: oneWordTerm('[egység]', 'egység', 'egyseg') }),
     }),
   )
   assert.equal(excerpt, 'Legyen R egy gyűrű, amelyben van egység.')

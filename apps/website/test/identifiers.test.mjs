@@ -12,7 +12,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import * as graphModule from '../lib/content/graph.ts'
-import { NS, hu, ref, narrative, embed, raw } from './support/raw-graph.mjs'
+import { NS, hu, ref, narrative, embed, oneWordTerm, raw, termMap } from './support/raw-graph.mjs'
 
 const { buildGraphFromRaw } = graphModule.default ?? graphModule
 
@@ -82,7 +82,7 @@ test('the character rule reaches claim names and term keys, not just node names'
   withClaim.definitions[0].body = [{ type: 'claim', name: 'Bad.Name', slug: 'jo', content: 'A.' }]
   assert.throws(() => build(withClaim), /Invalid name 'Bad\.Name'/)
 
-  const withTerm = raw({ terms: { 'complement-in-A': { slug: 'komplementer', canonical: 'k' } } })
+  const withTerm = raw({ terms: { 'complement-in-A': oneWordTerm('[k]', 'k', 'k', { slug: 'komplementer' }) } })
   withTerm.definitions[0].body = [narrative('Törzs.')]
   assert.throws(() => build(withTerm), /Invalid name 'complement-in-A'/)
 })
@@ -219,7 +219,7 @@ test('a definition and a theorem may share a name and a slug', () => {
 test('a claim and a term on one node MAY share a slug — distinct anchor segments', () => {
   // This is a deliberate relaxation: before the anchor grammar nested them under
   // `allitasok.`/`fogalmak.`, both were flat and shared one per-node namespace.
-  const data = raw({ terms: { 'a-term': { slug: 'ugyanaz', canonical: 'ugyanaz' } } })
+  const data = raw({ terms: { 'a-term': oneWordTerm('[ugyanaz]', 'ugyanaz', 'ugyanaz', { slug: 'ugyanaz' }) } })
   data.definitions[0].body = [
     narrative('Törzs [[a-term]].'),
     { type: 'claim', name: 'egy-allitas', slug: 'ugyanaz', content: 'A.' },
@@ -248,7 +248,7 @@ test('a claim block inside a proof fails the build', () => {
 
 test('a term on a proof is accepted — the asymmetry with claims is deliberate', () => {
   const data = raw()
-  data.proofs[0].terms = { 'proof-term': { slug: 'bizonyitas-fogalom', canonical: 'fogalom' } }
+  data.proofs[0].terms = termMap({ 'proof-term': oneWordTerm('[fogalom]', 'fogalom', 'fogalom', { slug: 'bizonyitas-fogalom' }) })
   data.proofs[0].body = [narrative('Bizonyítás [[proof-term]].')]
   const g = build(data)
   assert.equal(g.proofs.get('theorems.tetel-egy.proofs.biz-egy').terms['proof-term'].slug, 'bizonyitas-fogalom')

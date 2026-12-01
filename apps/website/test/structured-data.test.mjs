@@ -370,8 +370,12 @@ function graphWithSynonyms() {
         'first-term': {
           slug: 'elso-fogalom',
           display: '[első]',
-          canonical: 'első fogalom',
-          synonyms: ['második név', 'harmadik név'],
+          default: 'elso-fogalom',
+          variants: {
+            'elso-fogalom': { canonical: 'első fogalom' },
+            'masodik-nev': { canonical: 'második név', synonym: true },
+            'harmadik-nev': { canonical: 'harmadik név', synonym: true },
+          },
         },
       },
     }),

@@ -144,6 +144,8 @@ export interface RefEntry {
   display?: string
   /** Literal link text, with `[...]` marking the link. */
   text?: string
+  /** The variant of the target term a `display` item renders; absent for the term's default. */
+  variant?: string
   /** One or more. A single `target` in the YAML loads as a list of one. */
   targets: RefTarget[]
   /**

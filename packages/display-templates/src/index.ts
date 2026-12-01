@@ -9,7 +9,15 @@ export {
   type ParamKind,
   type TemplateResolveOptions,
 } from './expression'
-export { checkCollectionRulesets, checkLinkText, checkTemplate, TEMPLATE_CONTEXT_SHAPES, type TemplateCheckOptions } from './check'
+export {
+  checkCollectionRulesets,
+  checkLinkText,
+  checkTemplate,
+  TEMPLATE_CONTEXT_SHAPES,
+  templateLabelCases,
+  type TemplateCheckOptions,
+  type TemplateLabelCases,
+} from './check'
 export {
   applyRuleset,
   readRuleset,
