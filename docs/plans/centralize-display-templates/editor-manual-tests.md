@@ -21,7 +21,7 @@ Unless a check says otherwise, it uses any file with references. File names are 
    panel. The pasted references render in the target panel. Save both files, and
    `check-refs` reports no problems.
 6. Copy a reference into another file and edit the copy. The original is unchanged.
-7. `[[term]]` editing still works: typing `[[`, renaming a term and the terms panel.
+7. Terms are inserted and edited in the term popup. See [Terms](#terms).
 8. Delete a block holding references, and a list item holding one. Save, and the list
    has no leftover items.
 
@@ -141,3 +141,62 @@ of `scripts/migrate-claim-labels.yaml`, and the claim templates that read
 49. Put `claim-label: no-such-noun` in a definition's file and reload the content. The
     dropdown shows `no-such-noun (unknown)`, marked invalid, with a hint that the site
     build rejects it.
+
+## Rulesets
+
+These need the content with `content/rulesets/definite-articles.hu.yaml`.
+
+50. Open a panel with references whose templates call `the()`, such as `az [1.2. Tétel]`,
+    and open a reference's popup. Change `definite-articles.hu.yaml` on disk, for
+    example by moving the `az` number rule below the `a` one. The articles in the
+    panel and in the popup's previews change without reopening either, and change
+    back when the file is restored.
+51. Break `definite-articles.hu.yaml`, with invalid YAML or a regex that doesn't
+    compile. A pop-up names the file and the rule, and every reference whose template
+    calls `the()` shows the missing-ruleset error. Remove a rule a reference needs: the
+    pop-up doesn't appear, and that reference shows that no rule matches its string.
+
+## Terms
+
+These need the content after the term forms migration (step 4a of
+`docs/plans/centralize-term-forms/plan.md`), whose terms have `default` and
+`variants`.
+
+52. Open a definition with a term. The term shows in gold as its `display`, each
+    bold-italic part in brackets, such as `[univerzális álprím]nek vagy
+    [Carmichael-szám]nak`. The panel has no bottom pane and no terms table.
+53. In a definition, type `[` and then `[` in the empty search box. The term popup
+    opens and the text is unchanged. Escape: the text is still unchanged and nothing
+    is in the undo history. Type `[[` again, fill in a key and a word, and press Enter:
+    the term is inserted at the caret. Save, and the file's `terms` map has it, in the
+    order the text inserts its terms.
+54. In a chapter and in a section, `[[` leaves the reference popup open with an empty
+    search box and opens no term popup. Inside `$...$`, `[` types a plain `[`.
+55. The caret steps over a term with the arrow keys, and a mouse selection that starts
+    or ends inside one takes it whole. Backspace after a term removes it, and a save
+    then removes it from the `terms` map. Delete a block that holds a term: the same.
+56. Undo after deleting a term brings it back with its slug, display and every variant
+    with its cases; save, and `git diff` shows no change to the file. Redo deletes it
+    again.
+57. Click a term, press F2 with the caret next to one, and press Enter with one
+    selected: each opens the term popup, highlighted on its token and never covering
+    it. Select the term in the sidebar: the panel goes to its token and opens the
+    popup. A term with many variants scrolls inside the popup; near the bottom of the
+    pane the popup opens above the term.
+58. In the popup, add a variant, rename it, mark it as listed in the glossary, add a
+    case to it, and Apply. Save: the variant is under the key made from its word, with
+    `synonym: true` and the case. Rename the word again and save: the key follows.
+    Remove the variant and save: it is gone. Undo in the text after each Apply brings
+    back the term as it was before it.
+59. Open a term that other files reference. The popup shows how many references in
+    the loaded content name the term and how many come from other files, and each
+    variant shows how many name it. Delete term is disabled, and so is the remove
+    button of a variant that references use. A term referenced only from its own file
+    can be deleted.
+60. Copy a term and paste it in the same file: the copy is plain words. Cut it and
+    paste it elsewhere in the same file: it stays a term. Paste it into another
+    definition's panel: it is a term there, and both files save with the term in each
+    `terms` map. Paste it into a chapter: it is plain words.
+61. Define a term in a proof with the popup and save. Reload the content: the term is
+    still there, shows in the sidebar under the proof, and the reference popup of
+    another panel offers it as a target.
