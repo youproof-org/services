@@ -111,12 +111,6 @@
  ],
  "linkTextFixes": [
   {
-   "target": "definitions.halmazmuveletek.terms.set-union",
-   "linkText": "unióképzés",
-   "fix": "únióképzés",
-   "refs": 1
-  },
-  {
    "target": "definitions.kommutativ-muvelet.terms.commutative-operation",
    "linkText": "kommutatívitása",
    "fix": "kommutativitása",
