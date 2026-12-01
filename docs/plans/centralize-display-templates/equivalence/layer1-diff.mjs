@@ -1,20 +1,28 @@
-// node layer1-diff.mjs <base.json> <cand.json> step4|step4a|claim-nouns [manifest.json] [report.json]
+// node layer1-diff.mjs <base.json> <cand.json> step4|step4a|claim-nouns|term-forms-4a [manifest.json] [report.json]
 // step4:  every occurrence, every file's text and every other entry identical; backlink counts
 //         checked by rule. A pre-cleanup base also shows the removed and retargeted references.
 // step4a: differences exactly the manifest's places; backlinks identical.
 // claim-nouns: differences exactly the entries of docs/plans/claim-noun-registry/intended-changes.json
 //         (references, text edits, chain places, claim panel titles by rule); backlinks identical;
 //         an entry the candidate doesn't show fails too.
+// term-forms-4a: everything identical, including every term's glossary rows, term panel title
+//         and DefinedTerm name and alternateName; the intended-changes file must be empty.
 import fs from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 const [baseFile, candFile, mode, manifestFile, reportFile] = process.argv.slice(2)
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'))
 const base = read(baseFile), cand = read(candFile)
 const claimNouns = mode === 'claim-nouns' ? read(manifestFile) : null
-const manifest = claimNouns ? [] : manifestFile && manifestFile !== '-' ? read(manifestFile) : []
+const termForms4a = mode === 'term-forms-4a'
+const termForms4aListed = termForms4a ? read(manifestFile) : null
+const manifest = claimNouns || termForms4a ? [] : manifestFile && manifestFile !== '-' ? read(manifestFile) : []
 const report = { intended: [], unexpected: [], info: [] }
 const unexpected = (what, detail) => report.unexpected.push({ what, ...detail })
 const intended = (what, detail) => report.intended.push({ what, ...detail })
+if (termForms4a) {
+  if (!Array.isArray(termForms4aListed)) unexpected('term-forms-4a intended changes are not a list', { file: manifestFile })
+  else for (const entry of termForms4aListed) unexpected('term-forms-4a lists an intended change, and step 4a allows none', { entry })
+}
 
 const REFLEXIVE_FROM = 'definitions.reflexiv-relacio.terms.reflexive-relation'
 const REFLEXIVE_TO = 'definitions.reflexiv-relacio'
@@ -108,6 +116,19 @@ for (const file of common) {
 
   if (claimNouns) {
     compareClaimNounFile(file, b, c, bOcc, cOcc)
+    continue
+  }
+
+  if (termForms4a) {
+    if (bOcc.length !== cOcc.length) unexpected('occurrence count differs', { file, base: bOcc.length, cand: cOcc.length })
+    for (let i = 0; i < Math.min(bOcc.length, cOcc.length); i++) {
+      occurrencesCompared++
+      if (!isDeepStrictEqual(bOcc[i], cOcc[i])) unexpected('reference occurrence differs', { file, position: i, before: bOcc[i], after: cOcc[i] })
+    }
+    const expectedText = bracketed(fileText(b)), actualText = bracketed(fileText(c))
+    if (expectedText !== actualText) {
+      unexpected(plain(expectedText) === plain(actualText) ? 'link boundaries differ' : 'page text differs', { file, ...firstDiff(expectedText, actualText) })
+    }
     continue
   }
 
@@ -255,6 +276,21 @@ for (const key of new Set([...backlinkKeys(base), ...backlinkKeys(cand)])) {
 if (mode === 'step4') report.info.push({ what: 'backlink lists whose counts change (checked by rule above)', countOnly: countChanges, countAndOrder: orderChanges })
 
 // ── Other entries: labels, titles, row lines, reference panels, structured data ──
+const TERM_ENTRY_DIFFERS = {
+  glossaryOrder: 'glossary row order differs',
+  glossaryRows: 'glossary rows of a term differ',
+  termPanelTitle: 'term panel title differs',
+  definedTerm: 'DefinedTerm name or alternateName differs',
+}
+if (termForms4a) {
+  const countOf = (dump, prefix) => Object.keys(dump.owners).filter((k) => k === prefix || k.startsWith(`${prefix} `)).length
+  for (const [dump, label] of [[base, 'base'], [cand, 'candidate']]) {
+    const counts = Object.fromEntries(['glossaryRows', 'termPanelTitle', 'definedTerm'].map((p) => [p, countOf(dump, p)]))
+    const names = dump.owners.glossaryOrder?.length ?? 0
+    report.info.push({ what: `${label}: terms captured`, ...counts, glossaryNames: names })
+    if (!counts.definedTerm || new Set(Object.values(counts)).size !== 1) unexpected(`${label}: the term entries don't cover the same terms`, counts)
+  }
+}
 const otherKeys = (d) => Object.keys(d.owners).filter((k) => !k.startsWith('backlinks '))
 let otherCompared = 0
 for (const key of new Set([...otherKeys(base), ...otherKeys(cand)])) {
@@ -262,6 +298,12 @@ for (const key of new Set([...otherKeys(base), ...otherKeys(cand)])) {
   const a = withoutDates(base.owners[key]), b = withoutDates(cand.owners[key])
   if (isDeepStrictEqual(a, b)) continue
   const d = { key, before: a, after: b }
+  if (termForms4a && key === 'glossaryOrder') {
+    const at = (a ?? []).findIndex((row, k) => row !== b?.[k])
+    unexpected(TERM_ENTRY_DIFFERS.glossaryOrder, { key, firstDifference: at, before: a?.slice(at, at + 5), after: b?.slice(at, at + 5), rows: [a?.length, b?.length] })
+    continue
+  }
+  if (termForms4a) { unexpected(TERM_ENTRY_DIFFERS[key.split(' ')[0]] ?? 'entry differs', d); continue }
   if (claimNouns && key.startsWith('kbClaimTitles ')) { claimTitlesFollowRule(key, a, b); continue }
   if (claimNouns && key.startsWith('referencePanelTitles ')) { referenceClaimTitlesFollowRule(key, a, b); continue }
   if (claimNouns && key.startsWith('structuredData ') && descriptionFollowsManifest(key, a, b, claimNounTextRows())) { intended('structured data description follows an intended text change', d); continue }

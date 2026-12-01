@@ -6,8 +6,8 @@ which keyed a reference by its name and can't follow a reference that has no nam
 
 | File | What it does |
 |---|---|
-| `layer1.mjs` | Dumps every reference occurrence keyed by source file and position (`ref <file>#<n>`, the n-th token the site reads in the file), with its targets and resolved segments, each file's text with the references filled in, the backlink trees, and per knowledge-base node the label, title, row lines, reference panel order and titles, claim panel titles and structured data. It also records the label registry's claim type. |
-| `layer1-diff.mjs` | Compares two dumps. `step4`: occurrences and texts identical except the entries in `step4-intended-changes.json`, backlink counts checked by rule in both builds. `step4a`: the differences are exactly the step 4a manifest's places, backlinks identical. `claim-nouns`: see [Claim noun registry](#claim-noun-registry). |
+| `layer1.mjs` | Dumps every reference occurrence keyed by source file and position (`ref <file>#<n>`, the n-th token the site reads in the file), with its targets and resolved segments, each file's text with the references filled in, the backlink trees, and per knowledge-base node the label, title, row lines, reference panel order and titles, claim panel titles and structured data, and per term its glossary rows, term panel title and `DefinedTerm` name and `alternateName`. It also records the label registry's claim type. |
+| `layer1-diff.mjs` | Compares two dumps. `step4`: occurrences and texts identical except the entries in `step4-intended-changes.json`, backlink counts checked by rule in both builds. `step4a`: the differences are exactly the step 4a manifest's places, backlinks identical. `claim-nouns`: see [Claim noun registry](#claim-noun-registry). `term-forms-4a`: see [Term forms, step 4a](#term-forms-step-4a). |
 | `step4-intended-changes.json` | The one step 4 text change the migration recorded: a lemma's inessive taken from the label. |
 | `layer2-classify.mjs` | Sorts the files of a `layer2.mjs` report into kinds of difference and lists the rest. |
 | `scss-stub.mjs` | Lets `layer1.mjs` load `ReferencePanel.tsx`, which imports a CSS module. |
@@ -112,3 +112,43 @@ is. It compares link targets over the whole page, because a span cut inside a re
 holds part of an href. It treats a claim panel title in a payload as one token, since layer 1
 checks those titles. It doesn't check link boundaries, and layer 1 does.
 
+## Term forms, step 4a
+
+Step 6 of [the term forms plan](../../centralize-term-forms/plan.md) adds a `term-forms-4a` mode to
+`layer1-diff.mjs`. Step 4a changes no page, so its intended-changes file,
+[`centralize-term-forms/intended-changes-4a.json`](../../centralize-term-forms/intended-changes-4a.json),
+is an empty list, and an entry in it fails the check.
+
+Everything in the two dumps must be identical: every occurrence and its links, every file's text,
+the backlinks, and every other entry. Since `canonical` and `synonyms` become derived from the
+variants, `layer1.mjs` also captures, for every term on a knowledge-base page:
+
+| Entry | Read from |
+|---|---|
+| `glossaryRows <href>` | the term's rows from `glossaryRows` (`lib/content/glossary-rows.ts`) over `graph.glossary` |
+| `glossaryOrder` | every glossary row in page order, as name, owner and term key |
+| `termPanelTitle <node> <term>` | the texts of `TermPanelTitle` (`components/kb/panels/TermPanel.tsx`): the canonical form, the synonyms label and the synonyms |
+| `definedTerm <node> <term>` | `name` and `alternateName` of the term's `DefinedTerm` in `kbEntityStructuredData` (`lib/content/structured-data.ts`) |
+
+The mode reports how many terms each dump covers and fails when the three entries don't cover the
+same terms. A difference in one of them is named by its kind, such as `term panel title differs`.
+`layer1.mjs` calls `TermPanelTitle` with `{ locale, term }`, so if the candidate changes that
+component's props, the call changes with it.
+
+| Run | Base | Candidate |
+|---|---|---|
+| Term forms 4a | services `references-refactor` + content `references-refactor` | services `centralize-term-forms` + content `centralize-term-forms` |
+
+```sh
+P=../../centralize-term-forms
+node layer1-diff.mjs $W/l1-base.json $W/l1-cand.json term-forms-4a $P/intended-changes-4a.json $W/l1-report.json
+```
+
+For layer 2, build and compare as for the other runs, and classify with `step4a` and no manifest.
+No file may be left unexplained. With no manifest, `converted` only says that a page's plain text
+and link targets are the same, so any kind other than `separators` is a difference to read:
+layer 1 checks the link boundaries and the term entries, and layer 2 has no rule for them.
+
+```sh
+OUT_A=$W/out-base OUT_B=$W/out-cand node layer2-classify.mjs $W/l2.json step4a - $W/l2-classified.json
+```

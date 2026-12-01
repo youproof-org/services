@@ -159,8 +159,31 @@ try {
 } catch (err) {
   out.problems.push(`webClaims not loaded: ${err.message.split('\n')[0]}`)
 }
+let termPanelTitle
+try {
+  termPanelTitle = (await import(path.resolve('components/kb/panels/TermPanel.tsx'))).TermPanelTitle
+} catch (err) {
+  out.problems.push(`TermPanelTitle not loaded: ${err.message.split('\n')[0]}`)
+}
+// The text a server component's element tree shows: string children and each InlineText's `text`.
+function elementTexts(el) {
+  if (el === null || el === undefined || typeof el === 'boolean') return []
+  if (typeof el === 'string' || typeof el === 'number') return [String(el)]
+  if (Array.isArray(el)) return el.flatMap(elementTexts)
+  if (typeof el.type === 'function' && typeof el.props?.text !== 'string') return elementTexts(el.type(el.props))
+  if (typeof el.props?.text === 'string') return [el.props.text]
+  return elementTexts(el.props?.children)
+}
 const titleText = (t) => (typeof t === 'string' ? t : typeof t?.props?.text === 'string' ? t.props.text : null)
 const sd = await import(path.resolve('lib/content/structured-data.ts')).then((m) => m.default ?? m)
+const { glossaryRows } = await import(path.resolve('lib/content/glossary-rows.ts'))
+const urls = await import(path.resolve('lib/content/urls.ts')).then((m) => m.default ?? m)
+const rows = glossaryRows(graph.glossary)
+out.owners['glossaryOrder'] = rows.map((r) => `${r.name} | ${r.ownerName} | ${r.termKey}`)
+for (const r of rows) {
+  const key = `glossaryRows ${r.href}`
+  ;(out.owners[key] ??= []).push({ name: r.name, canonical: r.canonical, isCanonical: r.isCanonical, ownerName: r.ownerName, ownerTitle: r.ownerTitle, termKey: r.termKey })
+}
 for (const node of g.kbNodes(graph)) {
   const id = `${node.type}:${node.name}`
   out.owners[`kbNodeLabel ${id}`] = g.kbNodeLabel(graph, node)
@@ -180,7 +203,16 @@ for (const node of g.kbNodes(graph)) {
     }
     out.owners[`referencePanelTitles ${id}`] = sections.map((p) => ({ target: p.target, fqn: fqnOfHref.get(p.target) ?? null, title: titleText(p.title) }))
   }
-  out.owners[`structuredData ${id}`] = sd.kbEntityStructuredData(graph, node)
+  const structuredData = sd.kbEntityStructuredData(graph, node)
+  out.owners[`structuredData ${id}`] = structuredData
+  const definedTerms = structuredData['@graph'].filter((x) => x['@type'] === 'DefinedTerm')
+  for (const [termKey, term] of Object.entries(node.terms ?? {})) {
+    if (termPanelTitle) out.owners[`termPanelTitle ${id} ${termKey}`] = elementTexts(termPanelTitle({ locale: node.locale, term }))
+    const anchor = `#${urls.termAnchorId(urls.ownPageScope(node), termKey, term)}`
+    const found = definedTerms.filter((x) => x['@id'].endsWith(anchor))
+    if (found.length !== 1) out.problems.push(`${id}: ${found.length} DefinedTerm nodes for term ${termKey}`)
+    out.owners[`definedTerm ${id} ${termKey}`] = found.map((x) => ({ name: x.name, alternateName: x.alternateName ?? null }))
+  }
 }
 
 const sortKeys = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]))
