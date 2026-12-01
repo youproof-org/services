@@ -1,0 +1,520 @@
+{
+ "fixes": [
+  {
+   "file": "books/alice-es-bob/04-a-szamelmelet-alapjai/19-alice-es-bob-idealjai/07-foidealgyuruk.yaml",
+   "reference": 3,
+   "written": "gyűrűgyűrűk",
+   "fix": "gyűrűk"
+  },
+  {
+   "file": "books/alice-es-bob/04-a-szamelmelet-alapjai/19-alice-es-bob-idealjai/07-foidealgyuruk.yaml",
+   "reference": 7,
+   "written": "gyűrűgyűrűk",
+   "fix": "gyűrűk"
+  },
+  {
+   "file": "books/alice-es-bob/04-a-szamelmelet-alapjai/19-alice-es-bob-idealjai/08-osszefoglalas.yaml",
+   "reference": 12,
+   "written": "nullosztómentesesek",
+   "fix": "nullosztómentesek"
+  },
+  {
+   "file": "books/alice-es-bob/05-az-rsa-algoritmus-es-primteszteles/22-alice-bob-es-a-kinaiak/03-a-kinai-maradektetel.yaml",
+   "reference": 14,
+   "written": "megoldásit",
+   "fix": "megoldásait"
+  },
+  {
+   "file": "books/alice-es-bob/06-csoportelmelet-es-alkalmazasai/24-alice-es-bob-komolyabb-fegyverekhez-nyul/02-csoportelmeleti-gyorstalpalo.yaml",
+   "reference": 52,
+   "written": "gyűrűkel",
+   "fix": "gyűrűkkel"
+  },
+  {
+   "file": "books/alice-es-bob/06-csoportelmelet-es-alkalmazasai/26-alice-es-bob-atlepi-a-celvonalat/08-a-nemtanuk-szamanak-finomabb-becslese.yaml",
+   "reference": 33,
+   "written": "kongruencianak",
+   "fix": "kongruenciának"
+  },
+  {
+   "file": "books/alice-es-bob/06-csoportelmelet-es-alkalmazasai/26-alice-es-bob-atlepi-a-celvonalat/13-carmichael-szamok-es-az-rsa.yaml",
+   "reference": 29,
+   "written": "modulusnakról",
+   "fix": "modulusról"
+  },
+  {
+   "file": "knowledge-base/kriptografia/proofs/rsa-algoritmus-helyes-mukodese-carmichael-szamok-eseten-bizonyitas.yaml",
+   "reference": 9,
+   "written": "prímosztójara",
+   "fix": "prímosztójára"
+  },
+  {
+   "file": "knowledge-base/primalitas/proofs/elojel-homomorfizmus-bizonyitas.yaml",
+   "reference": 7,
+   "written": "kongruenciat",
+   "fix": "kongruenciát"
+  },
+  {
+   "file": "knowledge-base/primalitas/proofs/fedocsoport-a-fermat-nemtanuk-csoportjaban-bizonyitas.yaml",
+   "reference": 9,
+   "written": "kongruenciat",
+   "fix": "kongruenciát"
+  },
+  {
+   "file": "knowledge-base/primalitas/proofs/fedocsoport-a-fermat-nemtanuk-csoportjaban-bizonyitas.yaml",
+   "reference": 14,
+   "written": "kongruenciaig",
+   "fix": "kongruenciáig"
+  },
+  {
+   "file": "knowledge-base/primalitas/proofs/gyokok-egyertelmu-emelese-primhatvany-modulusra-bizonyitas.yaml",
+   "reference": 2,
+   "written": "kongruenciat",
+   "fix": "kongruenciát"
+  },
+  {
+   "file": "knowledge-base/primalitas/proofs/gyokok-egyertelmu-emelese-primhatvany-modulusra-bizonyitas.yaml",
+   "reference": 21,
+   "written": "kongruenciaba",
+   "fix": "kongruenciába"
+  },
+  {
+   "file": "knowledge-base/primalitas/proofs/gyokok-egyertelmu-emelese-primhatvany-modulusra-bizonyitas.yaml",
+   "reference": 35,
+   "written": "kongruenciat",
+   "fix": "kongruenciát"
+  },
+  {
+   "file": "knowledge-base/primalitas/proofs/komponensenkenti-fedocsoport-bizonyitas.yaml",
+   "reference": 14,
+   "written": "kongruenciat",
+   "fix": "kongruenciát"
+  },
+  {
+   "file": "knowledge-base/primalitas/theorems/elojelsorozatok-csoportja.yaml",
+   "reference": 4,
+   "written": "halmazot",
+   "fix": "halmazt"
+  },
+  {
+   "file": "knowledge-base/primalitas/theorems/fermat-nemtanuk-csoportja.yaml",
+   "reference": 4,
+   "written": "halmazot",
+   "fix": "halmazt"
+  },
+  {
+   "file": "knowledge-base/primalitas/theorems/komponensenkenti-fedocsoport.yaml",
+   "reference": 13,
+   "written": "halmazot",
+   "fix": "halmazt"
+  }
+ ],
+ "linkTextFixes": [
+  {
+   "target": "definitions.halmazmuveletek.terms.set-union",
+   "linkText": "unióképzés",
+   "fix": "únióképzés",
+   "refs": 1
+  },
+  {
+   "target": "definitions.kommutativ-muvelet.terms.commutative-operation",
+   "linkText": "kommutatívitása",
+   "fix": "kommutativitása",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers",
+   "linkText": "kongurencia",
+   "fix": "kongruencia",
+   "refs": 5
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers",
+   "linkText": "kongurenciák",
+   "fix": "kongruenciák",
+   "refs": 4
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers",
+   "linkText": "kongurenciát",
+   "fix": "kongruenciát",
+   "refs": 3
+  }
+ ],
+ "splits": [
+  {
+   "file": "books/alice-es-bob/04-a-szamelmelet-alapjai/18-alice-es-bob-felcsavarja-a-szamegyenest/08-maradekosztalygyuruk.yaml",
+   "reference": 57,
+   "written": "kongruens egy $f$ gyűrűhomomorfizmus szerint",
+   "split": "[0] egy $f$ [1] szerint",
+   "targets": [
+    "definitions.gyuruhomomorfizmus-szerinti-kongruencia.terms.congruence-modulo-ring-homomorphism",
+    "definitions.gyuruhomomorfizmus.terms.ring-homomorphism"
+   ]
+  },
+  {
+   "file": "knowledge-base/absztrakt-algebra/gyuruelmelet/theorems/vegesen-generalt-ideal-elemei.yaml",
+   "reference": 5,
+   "written": "generált $I$ ideál",
+   "split": "[0] $I$ [1]",
+   "targets": [
+    "theorems.generalt-reszgyuru-es-ideal.terms.generated-ideal",
+    "definitions.ideal.terms.ideal"
+   ]
+  },
+  {
+   "file": "knowledge-base/szamelmeleti-alapok/modularis-aritmetika/proofs/egesz-szamok-kozotti-kongruencia-tulajdonsagai-bizonyitas.yaml",
+   "reference": 1,
+   "written": "egész számok közötti modulo $m$ kongruencia",
+   "split": "[0] közötti modulo $m$ [1]",
+   "targets": [
+    "definitions.egesz-szamok-halmaza.terms.integer-number",
+    "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers"
+   ]
+  }
+ ],
+ "parameters": [
+  {
+   "target": "definitions.carmichael-szamok.terms.fermat-pseudoprime-to-base-a",
+   "linkText": "$a$ alapú álprím",
+   "outside": "$a$ alapú",
+   "refs": 1
+  },
+  {
+   "target": "definitions.ciklikus-csoportok.terms.subgroup-generated-by-element",
+   "linkText": "$g$ elem által generált részcsoport",
+   "outside": "$g$",
+   "refs": 1
+  },
+  {
+   "target": "definitions.gyuruhomomorfizmus-szerinti-kongruencia.terms.congruence-modulo-ring-homomorphism",
+   "linkText": "$f$ szerinti kongruencia",
+   "outside": "$f$ szerinti",
+   "refs": 4
+  },
+  {
+   "target": "definitions.gyuruhomomorfizmus-szerinti-kongruencia.terms.congruence-modulo-ring-homomorphism",
+   "linkText": "$f$ szerinti kongruenciareláció",
+   "outside": "$f$ szerinti",
+   "refs": 1
+  },
+  {
+   "target": "definitions.ideal-szerinti-kongruencia.terms.congruence-modulo-ideal",
+   "linkText": "$I$ szerinti kongruencia",
+   "outside": "$I$ szerinti",
+   "refs": 2
+  },
+  {
+   "target": "definitions.modularis-osszeadas-es-szorzas.terms.modulo-m-operator",
+   "linkText": "modulo $m$ maradékképző függvénnyel",
+   "outside": "modulo $m$",
+   "refs": 1
+  },
+  {
+   "target": "definitions.modularis-osszeadas-es-szorzas.terms.modulo-m-operator",
+   "linkText": "modulo $m$ maradékképző függvény",
+   "outside": "modulo $m$",
+   "refs": 1
+  },
+  {
+   "target": "definitions.modularis-osszeadas-es-szorzas.terms.modulo-m-remainders",
+   "linkText": "modulo $-m$ maradék",
+   "outside": "modulo $-m$",
+   "refs": 2
+  },
+  {
+   "target": "definitions.modularis-osszeadas-es-szorzas.terms.modulo-m-remainders",
+   "linkText": "modulo $3$ maradék",
+   "outside": "modulo $3$",
+   "refs": 1
+  },
+  {
+   "target": "definitions.modularis-osszeadas-es-szorzas.terms.modulo-m-remainders",
+   "linkText": "modulo $m$ maradék",
+   "outside": "modulo $m$",
+   "refs": 14
+  },
+  {
+   "target": "definitions.polinomok.terms.polynomial",
+   "linkText": "$d$-edfokú polinom",
+   "outside": "$d$-edfokú",
+   "refs": 1
+  },
+  {
+   "target": "definitions.polinomok.terms.polynomial",
+   "linkText": "$n$-edfokú polinom",
+   "outside": "$n$-edfokú",
+   "refs": 1
+  },
+  {
+   "target": "definitions.polinomok.terms.polynomial",
+   "linkText": "$R$ feletti polinom",
+   "outside": "$R$ feletti",
+   "refs": 3
+  },
+  {
+   "target": "definitions.polinomok.terms.polynomial",
+   "linkText": "$R$ feletti polinomok",
+   "outside": "$R$ feletti",
+   "refs": 2
+  },
+  {
+   "target": "definitions.primitiv-gyok.terms.primitive-root",
+   "linkText": "modulo $m$ primitív gyök",
+   "outside": "modulo $m$",
+   "refs": 1
+  },
+  {
+   "target": "definitions.primitiv-gyok.terms.primitive-root",
+   "linkText": "modulo $p$ primitív gyökök",
+   "outside": "modulo $p$",
+   "refs": 1
+  },
+  {
+   "target": "definitions.redukalt-maradekosztaly.terms.reduced-residue-classes-modulo-m",
+   "linkText": "modulo $\\varphi(m)$ redukált maradékosztály",
+   "outside": "modulo $\\varphi(m)$",
+   "refs": 1
+  },
+  {
+   "target": "definitions.redukalt-maradekosztaly.terms.reduced-residue-classes-modulo-m",
+   "linkText": "modulo $65$ redukált maradékosztály",
+   "outside": "modulo $65$",
+   "refs": 1
+  },
+  {
+   "target": "definitions.redukalt-maradekosztaly.terms.reduced-residue-classes-modulo-m",
+   "linkText": "modulo $a$ redukált maradékosztály",
+   "outside": "modulo $a$",
+   "refs": 3
+  },
+  {
+   "target": "definitions.redukalt-maradekosztaly.terms.reduced-residue-classes-modulo-m",
+   "linkText": "modulo $n$ redukált maradékosztály",
+   "outside": "modulo $n$",
+   "refs": 9
+  },
+  {
+   "target": "definitions.teljes-es-redukalt-maradekrendszer.terms.complete-residue-system-modulo-m",
+   "linkText": "modulo $b$ teljes maradékrendszer",
+   "outside": "modulo $b$",
+   "refs": 2
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers",
+   "linkText": "kongruens modulo $m$",
+   "outside": "modulo $m$",
+   "refs": 3
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers",
+   "linkText": "kongruens modulo $n$",
+   "outside": "modulo $n$",
+   "refs": 2
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers",
+   "linkText": "kongruens modulo $p$",
+   "outside": "modulo $p$",
+   "refs": 8
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers",
+   "linkText": "kongruens modulo $q$",
+   "outside": "modulo $q$",
+   "refs": 2
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers",
+   "linkText": "kongruensek modulo $m$",
+   "outside": "modulo $m$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers",
+   "linkText": "kongruensek modulo $p$",
+   "outside": "modulo $p$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers",
+   "linkText": "modulo $-m$ kongruencia",
+   "outside": "modulo $-m$",
+   "refs": 2
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.congruence-of-integers",
+   "linkText": "modulo $m$ kongruencia",
+   "outside": "modulo $m$",
+   "refs": 5
+  },
+  {
+   "target": "theorems.egesz-szamok-kozotti-kongruencia.terms.incongruence-of-integers",
+   "linkText": "inkongruensek modulo $m$",
+   "outside": "modulo $m$",
+   "refs": 3
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $\\frac{m}{d}$ maradékosztály",
+   "outside": "modulo $\\frac{m}{d}$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $\\varphi(m)$ maradékosztály",
+   "outside": "modulo $\\varphi(m)$",
+   "refs": 2
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $4$ maradékosztály",
+   "outside": "modulo $4$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $40$ maradékosztály",
+   "outside": "modulo $40$",
+   "refs": 3
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $5\\cdot 8=40$ maradékosztály",
+   "outside": "modulo $5\\cdot 8=40$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $5$ maradékosztály",
+   "outside": "modulo $5$",
+   "refs": 3
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $8$ maradékosztály",
+   "outside": "modulo $8$",
+   "refs": 5
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $a$ maradékosztály",
+   "outside": "modulo $a$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $b$ maradékosztály",
+   "outside": "modulo $b$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $d$ maradékosztály",
+   "outside": "modulo $d$",
+   "refs": 4
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $n$ maradékosztály",
+   "outside": "modulo $n$",
+   "refs": 7
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $p^{c+1}$ maradékosztállyal",
+   "outside": "modulo $p^{c+1}$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $p^{c+1}$ maradékosztály",
+   "outside": "modulo $p^{c+1}$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $p^c$ maradékosztály",
+   "outside": "modulo $p^c$",
+   "refs": 2
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $p^c$ maradékosztályban",
+   "outside": "modulo $p^c$",
+   "refs": 2
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $p$ maradékosztállyal",
+   "outside": "modulo $p$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $p$ maradékosztály",
+   "outside": "modulo $p$",
+   "refs": 7
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $p$ maradékosztályból",
+   "outside": "modulo $p$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $pq$ maradékosztály",
+   "outside": "modulo $pq$",
+   "refs": 12
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $q$ maradékosztállyal",
+   "outside": "modulo $q$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m",
+   "linkText": "modulo $q$ maradékosztály",
+   "outside": "modulo $q$",
+   "refs": 5
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalygyurui.terms.quotient-ring-mod-m",
+   "linkText": "modulo $n$ maradékosztálygyűrű",
+   "outside": "modulo $n$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalygyurui.terms.quotient-ring-mod-m",
+   "linkText": "modulo $p$ maradékosztálygyűrű",
+   "outside": "modulo $p$",
+   "refs": 3
+  },
+  {
+   "target": "theorems.egesz-szamok-maradekosztalygyurui.terms.quotient-ring-mod-m",
+   "linkText": "modulo $q$ maradékosztálygyűrű",
+   "outside": "modulo $q$",
+   "refs": 3
+  },
+  {
+   "target": "theorems.gyuruhomomorfizmus-szerinti-kongruencia-ekvivalenciarelacio.terms.residue-class-modulo-ring-homomorphism",
+   "linkText": "$f$ gyűrűhomomorfizmus szerinti maradékosztály",
+   "outside": "$f$",
+   "refs": 1
+  },
+  {
+   "target": "theorems.ideal-szerinti-kongruencia-ekvivalenciarelacio.terms.residue-class-modulo-ideal",
+   "linkText": "$I$ ideál szerinti maradékosztály",
+   "outside": "$I$",
+   "refs": 3
+  },
+  {
+   "target": "theorems.ideal-szerinti-kongruencia-ekvivalenciarelacio.terms.residue-class-modulo-ideal",
+   "linkText": "modulo $I$ maradékosztály",
+   "outside": "modulo $I$",
+   "refs": 4
+  }
+ ]
+}

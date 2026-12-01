@@ -7,8 +7,9 @@ which keyed a reference by its name and can't follow a reference that has no nam
 | File | What it does |
 |---|---|
 | `layer1.mjs` | Dumps every reference occurrence keyed by source file and position (`ref <file>#<n>`, the n-th token the site reads in the file), with its targets and resolved segments, each file's text with the references filled in, the backlink trees, and per knowledge-base node the label, title, row lines, reference panel order and titles, claim panel titles and structured data, and per term its glossary rows, term panel title and `DefinedTerm` name and `alternateName`. It also records the label registry's claim type. |
-| `layer1-diff.mjs` | Compares two dumps. `step4`: occurrences and texts identical except the entries in `step4-intended-changes.json`, backlink counts checked by rule in both builds. `step4a`: the differences are exactly the step 4a manifest's places, backlinks identical. `claim-nouns`: see [Claim noun registry](#claim-noun-registry). `term-forms-4a`: see [Term forms, step 4a](#term-forms-step-4a). |
+| `layer1-diff.mjs` | Compares two dumps. `step4`: occurrences and texts identical except the entries in `step4-intended-changes.json`, backlink counts checked by rule in both builds. `step4a`: the differences are exactly the step 4a manifest's places, backlinks identical. `claim-nouns`: see [Claim noun registry](#claim-noun-registry). `term-forms-4a`: see [Term forms, step 4a](#term-forms-step-4a). `term-forms-4b`: see [Term forms, step 4b](#term-forms-step-4b). |
 | `step4-intended-changes.json` | The one step 4 text change the migration recorded: a lemma's inessive taken from the label. |
+| `term-forms-4b.test.mjs` | Runs the `term-forms-4b` mode on small synthetic dumps and content data. |
 | `layer2-classify.mjs` | Sorts the files of a `layer2.mjs` report into kinds of difference and lists the rest. |
 | `scss-stub.mjs` | Lets `layer1.mjs` load `ReferencePanel.tsx`, which imports a CSS module. |
 
@@ -152,3 +153,64 @@ layer 1 checks the link boundaries and the term entries, and layer 2 has no rule
 ```sh
 OUT_A=$W/out-base OUT_B=$W/out-cand node layer2-classify.mjs $W/l2.json step4a - $W/l2-classified.json
 ```
+
+## Term forms, step 4b
+
+Step 6 of [the term forms plan](../../centralize-term-forms/plan.md) adds a `term-forms-4b` mode to
+`layer1-diff.mjs`. Its intended changes are in
+[`centralize-term-forms/intended-changes-4b.json`](../../centralize-term-forms/intended-changes-4b.json),
+which `centralize-term-forms/make-intended-changes-4b.mjs` writes from the content repo's reviewed
+migration data, `scripts/migrate-term-forms.fixes.yaml` and `scripts/migrate-term-forms.variants.yaml`.
+The mode runs the same generator on `CONTENT_SCRIPTS` and fails when the result isn't the file, so
+the file can't drift from the data the rewrite reads.
+
+| Entry | From | Rule |
+|---|---|---|
+| `fixes` | a `fix` entry of the fixes file | At the reference's first link, the base text reads `written` and the candidate's reads `fix`. The candidate's link starts there and ends inside `fix`, with only letters or a hyphen after it. |
+| `linkTextFixes` | a review row of the variants file with `fix` | The same, for every base reference of the term whose item text is the row's link text. The number of them must be the row's `refs`. |
+| `splits` | a `split` entry of the fixes file | The base link's text is `written`. The candidate has two references in its place, with the entry's targets, and each link starts where its slot in `split` starts and ends inside it, with only letters or a hyphen after it. |
+| `parameters` | a review row of the variants file with `math: parameter`, except `keep-text` rows | The candidate's link is the base link without `outside`. `outside` stands in the text before the link, or after the link and its ending. The number of base references must be the row's `refs`, and each one must move. |
+
+Everything else follows one rule: the page text, with whitespace collapsed, is the base's with the
+fixes applied, and every link has the same target and hrefs. A link may only shrink to a part that
+starts where it starts, with only letters or a hyphen after it (`[kongruenciát]` becomes `[kongruenciá]t`).
+A link that grows, starts elsewhere or drops a word fails. A reference may also begin with the
+article that stood before its token, as a `the-term-label` template renders it.
+
+The 4a entries, glossary rows, term panel titles and `DefinedTerm` names, must stay identical. No
+listed change can touch them: the fixes are in references, and a term's words aren't. Outside the
+page text, a difference passes only where a listed change explains it:
+
+- the structured data description of a page with a fix, and its `citation`, which gains the new
+  target of a split;
+- the reference panels and their titles, which may gain the new target of a split;
+- the backlinks, citations and their counts, which may change only as the splits add a citation of
+  each new target and drop one of the base target. Both dumps must pass the backlink rule.
+
+An entry the candidate doesn't show fails as `intended entry not produced`, with the number of
+places it was produced at and the number the base has.
+
+| Run | Base | Candidate |
+|---|---|---|
+| Term forms 4b | services `centralize-term-forms` + content after step 4a | services `centralize-term-forms` + content after step 4b |
+
+```sh
+P=../../centralize-term-forms
+node $P/make-intended-changes-4b.mjs $C/scripts $P/intended-changes-4b.json $W/l2-manifest-4b.json
+CONTENT_SCRIPTS=$C/scripts node layer1-diff.mjs $W/l1-base.json $W/l1-cand.json term-forms-4b $P/intended-changes-4b.json $W/l1-report.json
+# control: fails only with "not produced" entries, and with the split files' occurrence counts and citations
+CONTENT_SCRIPTS=$C/scripts node layer1-diff.mjs $W/l1-base.json $W/l1-base.json term-forms-4b $P/intended-changes-4b.json
+node --test term-forms-4b.test.mjs
+```
+
+`$C` is the content checkout the candidate is built from. The third argument of the generator
+writes the fixes as plain-text `before` and `after` for layer 2. Classify the layer 2 report with
+`step4a` and that manifest:
+
+```sh
+OUT_A=$W/out-base OUT_B=$W/out-cand node layer2-classify.mjs $W/l2.json step4a $W/l2-manifest-4b.json $W/l2-classified.json
+```
+
+Layer 2 applies each fix everywhere on a page, not at its reference, and has no rule for a split.
+The three pages with a split link a target they didn't link before, so they and their payloads
+stay unexplained. Read them: layer 1 checks the splits, the link boundaries and the term entries.
