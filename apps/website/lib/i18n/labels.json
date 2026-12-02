@@ -9,7 +9,7 @@
       "poss-1pl", "poss-1pl-acc", "poss-1pl-all", "poss-3pl", "poss-3pl-acc", "poss-3pl-dat", "poss-3pl-sup", "poss-3pl-ins", "poss-3pl-for",
       "pl-poss-1pl", "pl-poss-1pl-sub", "pl-poss-1pl-all", "pl-poss-1pl-ins", "pl-poss-3pl", "pl-poss-3pl-acc", "pl-poss-3pl-dat",
       "adj",
-      "v-3sg-def", "v-3pl-def", "v-1pl-def", "v-past-1pl-def", "v-3pl", "v-inf", "v-pot-1pl", "v-adv"
+      "v-3sg-def", "v-3pl-def", "v-1pl-def", "v-1pl", "v-past-1pl-def", "v-3pl", "v-inf", "v-pot-1pl", "v-adv"
     ],
     "definition": {
       "default": "definition",
