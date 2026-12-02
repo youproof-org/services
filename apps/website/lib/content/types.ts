@@ -1,5 +1,5 @@
-import type { RefTarget, RefTargetKind } from '@youproof.org/content-model'
-import type { DisplayTemplateCollection, LinkSegment, TextSegment } from '@youproof.org/display-templates'
+import type { RefTarget, RefTargetKind, TermMap } from '@youproof.org/content-model'
+import type { DisplayTemplateCollection, LinkSegment, LocaleRulesets, TextSegment } from '@youproof.org/display-templates'
 
 // ---------------------------------------------------------------------------
 // Content blocks
@@ -144,6 +144,8 @@ export interface RefEntry {
   display?: string
   /** Literal link text, with `[...]` marking the link. */
   text?: string
+  /** The variant of the target term a `display` item renders; absent for the term's default. */
+  variant?: string
   /** One or more. A single `target` in the YAML loads as a list of one. */
   targets: RefTarget[]
   /**
@@ -174,6 +176,9 @@ export type {
 /** Locale -> that locale's display template collection. */
 export type DisplayTemplateCollections = Record<string, DisplayTemplateCollection>
 
+/** Locale -> that locale's rulesets, keyed by ruleset name. */
+export type RulesetCollections = Record<string, LocaleRulesets>
+
 // ---------------------------------------------------------------------------
 // Labels
 // ---------------------------------------------------------------------------
@@ -184,16 +189,7 @@ export type { Labels, InflectedForm } from '@youproof.org/content-model'
 // Term definitions
 // ---------------------------------------------------------------------------
 
-export interface TermDefinition {
-  display: string
-  canonical: string
-  // Localized fragment identifier, as for a claim: `#term-{slug}` on the node that
-  // introduces the term. Falls back to the term's map key when absent.
-  slug?: string
-  synonyms?: string[]
-}
-
-export type TermMap = Record<string, TermDefinition>
+export type { TermDefinition, TermMap, TermVariant } from '@youproof.org/content-model'
 
 // ---------------------------------------------------------------------------
 // Mathematical entity nodes

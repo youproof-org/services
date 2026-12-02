@@ -28,6 +28,7 @@ import type {
   KbBacklinks,
   DisplayTemplateCollections,
   RefLinkSegment,
+  RulesetCollections,
 } from './types'
 import {
   getContentDir,
@@ -44,6 +45,7 @@ import {
   loadStandalone,
   resolveFigurePaths,
   loadDisplayTemplateCollections,
+  loadRulesetCollections,
   ContentFormatError,
 } from './loader'
 
@@ -54,7 +56,7 @@ const STANDALONE_DIRS: Record<StandaloneKind, string> = {
   page: 'pages',
   landing: 'landing',
 }
-import { resolveReference, resolveTemplate } from '@youproof.org/display-templates'
+import { checkCollectionRulesets, resolveReference, resolveTemplate } from '@youproof.org/display-templates'
 import { contentOutline } from './outline'
 import { LABEL_REGISTRY, labels } from '@/lib/i18n/labels'
 import { buildLocalizedUrl } from '@/lib/i18n/url'
@@ -261,7 +263,7 @@ export interface RawStandaloneEntry {
  * schema, so a cache written by an older build would otherwise rehydrate nodes
  * that silently lack the new fields.
  */
-export const RAW_GRAPH_VERSION = 7
+export const RAW_GRAPH_VERSION = 8
 
 export interface RawGraphData {
   version: number
@@ -273,6 +275,7 @@ export interface RawGraphData {
   books: RawBookEntry[]
   standalones: RawStandaloneEntry[]
   displayTemplates: DisplayTemplateCollections
+  rulesets: RulesetCollections
 }
 
 // ---------------------------------------------------------------------------
@@ -294,6 +297,7 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
     books: [],
     standalones: [],
     displayTemplates: loadDisplayTemplateCollections(contentDir),
+    rulesets: loadRulesetCollections(contentDir),
   }
   const templates = raw.displayTemplates
 
@@ -882,8 +886,8 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
   const content = indexContent(contentOutline(graph))
   graph.embedding = embeddingContexts(graph, content)
   validateIdentifiers(graph, raw)
-  resolveDisplayTemplates(graph, content, raw.displayTemplates)
-  resolveSelfReferenceDisplayTemplates(graph)
+  resolveDisplayTemplates(graph, content, raw.displayTemplates, raw.rulesets)
+  resolveSelfReferenceDisplayTemplates(graph, raw.rulesets)
   resolveRefHrefs(graph)
   graph.glossary = buildGlossary(graph)
   graph.backlinks = buildBacklinkIndex(graph)
@@ -2187,11 +2191,26 @@ function ownerLocale(owner: RefOwner): string {
  * (`resolveReference` in packages/display-templates), and fails the build on the
  * first one that can't be rendered.
  */
-function resolveDisplayTemplates(graph: ContentGraph, content: ContentIndex, templates: DisplayTemplateCollections): void {
+function resolveDisplayTemplates(
+  graph: ContentGraph,
+  content: ContentIndex,
+  templates: DisplayTemplateCollections,
+  rulesets: RulesetCollections,
+): void {
+  for (const [locale, collection] of Object.entries(templates)) {
+    const errors = checkCollectionRulesets(collection, locale, rulesets[locale])
+    if (errors.length > 0) throw new ContentFormatError(`display-templates.${locale}.yaml — ${errors.join('\n  ')}`)
+  }
   for (const owner of refOwners(graph)) {
     const locale = ownerLocale(owner)
     owner.node.references.forEach((entry, index) => {
-      const resolved = resolveReference(entry, { locale, templates: templates[locale], content, registry: LABEL_REGISTRY })
+      const resolved = resolveReference(entry, {
+        locale,
+        templates: templates[locale],
+        rulesets: rulesets[locale],
+        content,
+        registry: LABEL_REGISTRY,
+      })
       if (resolved.error !== undefined) {
         throw new Error(`Reference [${index}] in ${describeRefOwner(owner)}: ${resolved.error}`)
       }
@@ -2200,13 +2219,18 @@ function resolveDisplayTemplates(graph: ContentGraph, content: ContentIndex, tem
   }
 }
 
-function resolveSelfReferenceDisplayTemplates(graph: ContentGraph): void {
+function resolveSelfReferenceDisplayTemplates(graph: ContentGraph, rulesets: RulesetCollections): void {
   for (const chapter of graph.chapters.values()) {
     const chapterIndex = getChapterIndex(chapter)
     walkFigureBlocks(graph, chapter, chapterIndex, (block, index) => {
       if (block.selfReference?.display?.includes('{')) {
         const ctx = { target: { index } }
-        block.selfReference.display = resolveTemplate(block.selfReference.display, ctx).trim()
+        const options = {
+          template: `the self-reference of figure ${index} in chapter "${chapter.name}"`,
+          locale: chapter.locale,
+          rulesets: rulesets[chapter.locale],
+        }
+        block.selfReference.display = resolveTemplate(block.selfReference.display, ctx, options).trim()
       }
     })
   }

@@ -10,10 +10,13 @@ import {
   resolveTemplate,
   segmentsText,
   TemplateCaseError,
+  templateLabelCases,
   TEMPLATE_CONTEXT_SHAPES,
   TEMPLATE_TARGET_TYPES,
   type TemplateContext,
+  type DisplayTemplate,
 } from '../src/index'
+import { hu } from './hu-rulesets'
 
 const LEMMA = {
   canonical: 'lemma',
@@ -30,44 +33,50 @@ const ctx: TemplateContext = {
 
 test('paths and built-ins resolve against the context', () => {
   assert.equal(
-    resolveTemplate("{the(target.index)} [{target.index} {capital(base('ine', target.label))}]{suffix('ine', target.label)}", ctx),
+    resolveTemplate("{the(target.index)} [{target.index} {capital(base('ine', target.label))}]{suffix('ine', target.label)}", ctx, hu()),
     'az [5.2. Lemmá]ban',
   )
-  assert.equal(resolveTemplate("{inflect('poss', target.label)}", ctx), 'lemmája')
-  assert.equal(resolveTemplate('{capital(target.label.canonical)}', ctx), 'Lemma')
-  assert.equal(resolveTemplate("{capital('szó')}", ctx), 'Szó')
+  assert.equal(resolveTemplate("{inflect('poss', target.label)}", ctx, hu()), 'lemmája')
+  assert.equal(resolveTemplate('{capital(target.label.canonical)}', ctx, hu()), 'Lemma')
+  assert.equal(resolveTemplate("{capital('szó')}", ctx, hu()), 'Szó')
 })
 
-test('the article follows the spoken form of the leading number', () => {
-  const article = (index: string) => resolveTemplate('{the(target.index)}', { target: { index } })
-  assert.deepEqual(['1.', '2.3.', '5.1.', '50.', '15.', ''].map(article), ['az', 'a', 'az', 'az', 'a', 'a'])
+test("the() answers from the definite-articles ruleset of the template's locale", () => {
+  const article = (index: string) => resolveTemplate('{the(target.index)}', { target: { index } }, hu())
+  assert.deepEqual(['1.', '2.3.', '5.1.', '50.', '15.'].map(article), ['az', 'a', 'az', 'az', 'a'])
+  assert.equal(resolveTemplate("{the('egységelem')} [egységelem]", ctx, hu()), 'az [egységelem]')
+  assert.equal(resolveTemplate('{the(capital(target.label.canonical))}', ctx, hu()), 'a')
 })
 
 test('a template without braces comes back unchanged, and math braces are never expressions', () => {
-  assert.equal(resolveTemplate('megjegyzés', ctx), 'megjegyzés')
-  assert.equal(resolveTemplate('[modulo $p^{c+1}$ maradékosztály]', ctx), '[modulo $p^{c+1}$ maradékosztály]')
-  assert.equal(resolveTemplate('$\\frac{m}{d}$ és {target.index}', ctx), '$\\frac{m}{d}$ és 5.2.')
+  assert.equal(resolveTemplate('megjegyzés', ctx, hu()), 'megjegyzés')
+  assert.equal(resolveTemplate('[modulo $p^{c+1}$ maradékosztály]', ctx, hu()), '[modulo $p^{c+1}$ maradékosztály]')
+  assert.equal(resolveTemplate('$\\frac{m}{d}$ és {target.index}', ctx, hu()), '$\\frac{m}{d}$ és 5.2.')
 })
 
 test('an unparseable expression is printed as written, text after a parsed one is ignored, and a missing field is empty', () => {
-  assert.equal(resolveTemplate('{(}', ctx), '{(}')
-  assert.equal(resolveTemplate("{'open}", ctx), "{'open}")
-  assert.equal(resolveTemplate('{target.index foo}', ctx), '5.2.')
-  assert.equal(resolveTemplate('[{target.nope}]', ctx), '[]')
-  assert.equal(resolveTemplate('{target.label}', ctx), '')
+  assert.equal(resolveTemplate('{(}', ctx, hu()), '{(}')
+  assert.equal(resolveTemplate("{'open}", ctx, hu()), "{'open}")
+  assert.equal(resolveTemplate('{target.index foo}', ctx, hu()), '5.2.')
+  assert.equal(resolveTemplate('[{target.nope}]', ctx, hu()), '[]')
+  assert.equal(resolveTemplate('{target.label}', ctx, hu()), '')
 })
 
 test('an unknown built-in throws', () => {
-  assert.throws(() => resolveTemplate('{plural(target.index)}', ctx), /Unknown built-in: "plural"/)
+  assert.throws(() => resolveTemplate('{plural(target.index)}', ctx, hu()), /Unknown built-in: "plural"/)
 })
 
 test('a case the label does not have, or a case applied to something else, throws a TemplateCaseError', () => {
   assert.throws(
-    () => resolveTemplate("{base('acc', target.label)}", ctx),
-    (err) => err instanceof TemplateCaseError && err.caseKey === 'acc' && /case 'acc' is not declared/.test(err.message),
+    () => resolveTemplate("{base('acc', target.label)}", ctx, hu()),
+    (err) =>
+      err instanceof TemplateCaseError &&
+      err.caseKey === 'acc' &&
+      err.label === ctx.target.label &&
+      /the label has no case 'acc'/.test(err.message),
   )
   assert.throws(
-    () => resolveTemplate("{base('ine', target.index)}", ctx),
+    () => resolveTemplate("{base('ine', target.index)}", ctx, hu()),
     (err) => err instanceof TemplateCaseError && /applied to something that is not a label/.test(err.message),
   )
 })
@@ -99,9 +108,12 @@ test('a claim template may read and inflect the claim label, with a declared cas
     "{base('acc', target.label)}: case 'acc' is not declared. 'hu' declares: ine, poss; 'en' declares: gen",
   ])
   assert.deepEqual(claimForm('{target.label}'), ['{target.label}: a label is not text: read its canonical word or inflect it'])
-  assert.deepEqual(checkTemplate("{base('ine', target.label)}", ['term'], { links: 'at-most-one', cases: CASES }), [
-    "{base('ine', target.label)}: a term target has no 'target.label'",
-  ])
+})
+
+test('a term template may read and inflect the chosen variant as target.label', () => {
+  const termForm = (template: string) => checkTemplate(template, ['term'], { links: 'at-most-one', cases: CASES })
+  assert.deepEqual(termForm("[{base('ine', target.label)}]{suffix('ine', target.label)} {target.label.canonical}"), [])
+  assert.deepEqual(termForm('{target.index}'), ["{target.index}: a term target has no 'target.index'"])
 })
 
 test('fields, built-ins, arguments and links are checked', () => {
@@ -209,4 +221,27 @@ test('literal link text may mark one link and holds no expression', () => {
 
 test('the text of a display is its segments without link markup', () => {
   assert.equal(segmentsText(linkSegments('az [1.2. Definíció]ban', 't')), 'az 1.2. Definícióban')
+})
+
+test('templateLabelCases lists the case keys a template reads from target.label and target.parent.label, in every form of a list', () => {
+  const single: DisplayTemplate = {
+    kind: 'single',
+    name: 'the-term-label-ine',
+    targets: ['term'],
+    template: "{the(base('ine', target.label))} [{base('ine', target.label)}]{suffix('ine', target.label)} {inflect('poss', target.label)}",
+  }
+  assert.deepEqual(templateLabelCases(single), { label: ['ine', 'poss'], parentLabel: [] })
+  const list: DisplayTemplate = {
+    kind: 'list',
+    name: 'claims',
+    targets: ['claim'],
+    list: {
+      count: { min: 2 },
+      order: 'sorted',
+      item: { first: "[{target.index} {base('ine', target.parent.label)}]", middle: '[{target.index}]', last: "[{target.index} {inflect('ela', target.label)}]", separator: ', ', lastSeparator: ' és ' },
+      before: '',
+      after: '',
+    },
+  }
+  assert.deepEqual(templateLabelCases(list), { label: ['ela'], parentLabel: ['ine'] })
 })

@@ -6,25 +6,59 @@ import {
   KB_ENTITY_TYPES,
   localeCodes,
   parseRefTarget,
+  readTermMap,
   refTargetKey,
   type LabelRegistry,
+  type TermDefinition,
+  type TermMap,
+  type TermMapReadResult,
+  type TermMapScope,
+  type TermVariant,
 } from '@youproof.org/content-model'
 import {
+  applyRuleset,
+  checkCollectionRulesets,
   fileReferenceTexts,
   readDisplayTemplateCollection,
   readReferences,
+  readRuleset,
   referenceTokens,
+  RulesetError,
+  rulesetFileName,
+  templateLabelCases,
   type CollectionReadResult,
+  type DisplayTemplate,
   type DisplayTemplateCollection,
+  type TemplateLabelCases,
   type LocaleCases,
   type ReferenceFileKind,
   type ReferenceItem,
   type ReferenceProblem,
+  type Ruleset,
+  type RulesetReadResult,
+  type RulesetRule,
 } from '@youproof.org/display-templates'
 import localesData from '../../../apps/website/lib/i18n/locales.json'
 
 export { isExternalTarget, isPathTarget, parseRefTarget, refTargetKey, referenceTokens }
-export type { DisplayTemplateCollection, ReferenceFileKind, ReferenceItem, ReferenceProblem }
+export { applyRuleset, checkCollectionRulesets, readRuleset, RulesetError, rulesetFileName }
+export { readTermMap, templateLabelCases }
+export type {
+  DisplayTemplate,
+  DisplayTemplateCollection,
+  ReferenceFileKind,
+  ReferenceItem,
+  ReferenceProblem,
+  Ruleset,
+  RulesetReadResult,
+  RulesetRule,
+  TermDefinition,
+  TermMap,
+  TermMapReadResult,
+  TermMapScope,
+  TermVariant,
+  TemplateLabelCases,
+}
 
 /** The configured locales, from the website's `lib/i18n/locales.json`. The build reads a display template collection for each. */
 export const LOCALES: readonly string[] = localeCodes(localesData)

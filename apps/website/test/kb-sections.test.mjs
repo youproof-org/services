@@ -79,8 +79,12 @@ test("the glossary's number is its ROWS, not its terms — synonyms are names to
         'first-term': {
           slug: 'elso-fogalom',
           display: '[első]',
-          canonical: 'első fogalom',
-          synonyms: ['másik név', 'harmadik név'],
+          default: 'elso-fogalom',
+          variants: {
+            'elso-fogalom': { canonical: 'első fogalom' },
+            'masik-nev': { canonical: 'másik név', synonym: true },
+            'harmadik-nev': { canonical: 'harmadik név', synonym: true },
+          },
         },
       },
     }),

@@ -1,50 +1,59 @@
+import { applyRuleset, missingRulesetMessage, RulesetError, type LocaleRulesets, type Ruleset } from './rulesets'
 import type { ContextObject, ContextValue, TemplateContext } from './types'
 
 // ---------------------------------------------------------------------------
 // Built-in function registry
 // ---------------------------------------------------------------------------
 
-export type BuiltInFn = (...args: ContextValue[]) => string
-
-/**
- * Returns the Hungarian definite article ("a" or "az") for the given string.
- * Reads the leading integer and checks whether its Hungarian spoken form
- * starts with a vowel sound.
- * Examples: the("2.3.") → "a",  the("5.1.") → "az"
- */
-function the(val: ContextValue): string {
-  const str = typeof val === 'string' ? val : ''
-  const match = str.match(/^(\d+)/)
-  if (!match) return 'a'
-  const n = parseInt(match[1], 10)
-  // Hungarian numbers whose spoken form starts with a vowel (e/ö)
-  // in the range that realistically appears as chapter/section indices:
-  //   1 → "egy"    (e → vowel)
-  //   5 → "öt"     (ö → vowel)
-  //  50 → "ötven"  (ö → vowel)
-  const vowelStarting = new Set([1, 5, 50])
-  return vowelStarting.has(n) ? 'az' : 'a'
+/** What a template is resolved with besides its context. */
+export interface TemplateResolveOptions {
+  /** The template's name in its collection, or where it is written, for errors. */
+  template: string
+  /** The template's locale: that of its collection, which is that of the file holding the reference. */
+  locale: string
+  /** That locale's rulesets, or undefined when it has none. */
+  rulesets: LocaleRulesets | undefined
 }
 
-function capital(val: ContextValue): string {
+export type BuiltInFn = (options: TemplateResolveOptions, ...args: ContextValue[]) => string
+
+export const DEFINITE_ARTICLES = 'definite-articles'
+
+/** The ruleset `name` of the template's locale. Throws a `RulesetError` when the locale has none. */
+function localeRuleset(options: TemplateResolveOptions, name: string, fn: string): Ruleset {
+  const ruleset = options.rulesets?.[name]
+  if (ruleset) return ruleset
+  throw new RulesetError(missingRulesetMessage(options.template, fn, name, options.locale))
+}
+
+/** The definite article for `val`, from the `definite-articles` ruleset of the template's locale. */
+function the(options: TemplateResolveOptions, val: ContextValue): string {
+  const text = typeof val === 'string' ? val : ''
+  return applyRuleset(localeRuleset(options, DEFINITE_ARTICLES, 'the'), text, options.template)
+}
+
+function capital(_options: TemplateResolveOptions, val: ContextValue): string {
   const str = typeof val === 'string' ? val : ''
   return str ? str.charAt(0).toUpperCase() + str.slice(1) : ''
 }
 
 /**
  * A `base` or `suffix` call whose case the label doesn't have, or whose second
- * argument isn't a label. Every variant in a locale defines every case the locale
- * declares, so a missing case is one the target's locale doesn't declare. Falling
- * back to the bare word would render an uninflected word where the author wrote an
- * inflected one, so this fails the build instead.
+ * argument isn't a label. A variant defines only the cases its references need, so
+ * a missing case is one the target's locale doesn't declare or one its variant
+ * doesn't define. Falling back to the bare word would render an uninflected word
+ * where the author wrote an inflected one, so this fails the build instead.
  */
 export class TemplateCaseError extends Error {
   readonly caseKey: string
+  /** The label the case was looked up in, so a caller can tell which target's label lacks it. */
+  readonly label: ContextObject | undefined
 
-  constructor(caseKey: string, message: string) {
+  constructor(caseKey: string, message: string, label?: ContextObject) {
     super(message)
     this.name = 'TemplateCaseError'
     this.caseKey = caseKey
+    this.label = label
   }
 }
 
@@ -54,26 +63,26 @@ function getCaseObj(inflCase: ContextValue, labels: ContextValue): ContextObject
   if (typeof cases !== 'object') {
     throw new TemplateCaseError(key, `case '${key}' is applied to something that is not a label`)
   }
-  const caseVal = cases[key]
+  const caseVal = Object.prototype.hasOwnProperty.call(cases, key) ? cases[key] : undefined
   if (typeof caseVal !== 'object') {
-    throw new TemplateCaseError(key, `case '${key}' is not declared`)
+    throw new TemplateCaseError(key, `the label has no case '${key}'`, labels as ContextObject)
   }
   return caseVal
 }
 
 // Note: parameter named 'inflCase' since 'case' is a reserved keyword in JS/TS
-function base(inflCase: ContextValue, labels: ContextValue): string {
+function base(_options: TemplateResolveOptions, inflCase: ContextValue, labels: ContextValue): string {
   const b = getCaseObj(inflCase, labels).base
   return typeof b === 'string' ? b : ''
 }
 
-function suffix(inflCase: ContextValue, labels: ContextValue): string {
+function suffix(_options: TemplateResolveOptions, inflCase: ContextValue, labels: ContextValue): string {
   const s = getCaseObj(inflCase, labels).suffix
   return typeof s === 'string' ? s : ''
 }
 
-function inflect(inflCase: ContextValue, labels: ContextValue): string {
-  return base(inflCase, labels) + suffix(inflCase, labels)
+function inflect(options: TemplateResolveOptions, inflCase: ContextValue, labels: ContextValue): string {
+  return base(options, inflCase, labels) + suffix(options, inflCase, labels)
 }
 
 export type ParamKind = 'text' | 'case' | 'label'
@@ -81,10 +90,12 @@ export type ParamKind = 'text' | 'case' | 'label'
 export interface BuiltIn {
   fn: BuiltInFn
   params: readonly ParamKind[]
+  /** The ruleset of the template's locale the built-in applies, which that locale must have. */
+  ruleset?: string
 }
 
 export const BUILTINS: Readonly<Record<string, BuiltIn>> = {
-  the:     { fn: the,     params: ['text'] },
+  the:     { fn: the,     params: ['text'], ruleset: DEFINITE_ARTICLES },
   capital: { fn: capital, params: ['text'] },
   base:    { fn: base,    params: ['case', 'label'] },
   suffix:  { fn: suffix,  params: ['case', 'label'] },
@@ -179,12 +190,12 @@ export function parseExpr(s: string): ParseResult<TemplateExpr> {
   return null
 }
 
-function evaluate(expr: TemplateExpr, ctx: TemplateContext): ContextValue {
+function evaluate(expr: TemplateExpr, ctx: TemplateContext, options: TemplateResolveOptions): ContextValue {
   if (expr.kind === 'string') return expr.value
   if (expr.kind === 'path') return resolvePath(expr.segments, ctx)
   const found = builtIn(expr.name)
   if (!found) throw new Error(`[display-template] Unknown built-in: "${expr.name}"`)
-  return found.fn(...expr.args.map((arg) => evaluate(arg, ctx)))
+  return found.fn(options, ...expr.args.map((arg) => evaluate(arg, ctx, options)))
 }
 
 function resolvePath(parts: string[], ctx: TemplateContext): ContextValue {
@@ -242,12 +253,13 @@ export function tokenize(template: string): TemplatePart[] {
 }
 
 /**
- * Resolve all `{expr}` fields in `template` against `ctx`.
+ * Resolve all `{expr}` fields in `template` against `ctx`, with the rulesets of
+ * the template's locale bound for the built-ins that apply one.
  * Returns the template unchanged if it contains no `{`.
  * `$...$` inline-math spans are passed through verbatim so LaTeX braces
  * (e.g. \frac{m}{d}) are never mistaken for template expressions.
  */
-export function resolveTemplate(template: string, ctx: TemplateContext): string {
+export function resolveTemplate(template: string, ctx: TemplateContext, options: TemplateResolveOptions): string {
   if (!template.includes('{')) return template
 
   return tokenize(template)
@@ -255,7 +267,7 @@ export function resolveTemplate(template: string, ctx: TemplateContext): string 
       if (part.kind !== 'expr') return part.text
       const parsed = parseExpr(part.source)
       if (!parsed) return `{${part.source}}`
-      const val = evaluate(parsed.value, ctx)
+      const val = evaluate(parsed.value, ctx, options)
       return typeof val === 'string' ? val : ''
     })
     .join('')

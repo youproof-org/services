@@ -11,7 +11,7 @@ import { urlForDefinition, urlForTheorem, urlForProof, urlForRemark, kbRefs, cla
 
 const { buildGraphFromRaw, kbPageExists, kbNodeTitle, kbNodeLabel, kbOwnership } = graphModule.default ?? graphModule
 
-import { NS, hu, ref, tpl, narrative, claim, embed, raw } from './support/raw-graph.mjs'
+import { NS, hu, ref, tpl, narrative, claim, embed, oneWordTerm, raw, termMap } from './support/raw-graph.mjs'
 
 const def = (g) => g.definitions.get('definitions.def-egy')
 const thm = (g) => g.theorems.get('theorems.tetel-egy')
@@ -532,9 +532,9 @@ test('the glossary points at the page-relative term anchor of the owner\'s page'
 })
 test('the same term key defined by two nodes yields two glossary rows', () => {
   const data = raw()
-  data.theorems[0].terms = {
-    'first-term': { slug: 'elso-fogalom', display: '[első]', canonical: 'első fogalom' },
-  }
+  data.theorems[0].terms = termMap({
+    'first-term': oneWordTerm('[első]', 'első fogalom', 'elso-fogalom', { slug: 'elso-fogalom' }),
+  })
   data.theorems[0].body = [{ type: 'narrative', content: 'Tétel [[first-term]].' }]
   const g = buildGraphFromRaw(data)
   assert.equal(g.glossary.length, 2, 'one row per (defining node, term key)')
@@ -554,10 +554,14 @@ test('a glossary row carries the term\'s synonyms, and an empty list when there 
       'first-term': {
         slug: 'elso-fogalom',
         display: '[első]',
-        canonical: 'első fogalom',
-        synonyms: ['elsődleges fogalom', 'egyes fogalom'],
+        default: 'elso-fogalom',
+        variants: {
+          'elso-fogalom': { canonical: 'első fogalom' },
+          'elsodleges-fogalom': { canonical: 'elsődleges fogalom', synonym: true },
+          'egyes-fogalom': { canonical: 'egyes fogalom', synonym: true },
+        },
       },
-      'second-term': { slug: 'masodik-fogalom', display: '[második]', canonical: 'második fogalom' },
+      'second-term': oneWordTerm('[második]', 'második fogalom', 'masodik-fogalom', { slug: 'masodik-fogalom' }),
     },
   })
   data.definitions[0].body = [narrative('Törzs [[first-term]] és [[second-term]].')]
@@ -569,7 +573,7 @@ test('a glossary row carries the term\'s synonyms, and an empty list when there 
 })
 
 test('an anchor slug is used verbatim; a missing one falls back to the name', () => {
-  const data = raw({ terms: { 'no-slug-term': { display: '[x]', canonical: 'nincs slug' } } })
+  const data = raw({ terms: { 'no-slug-term': oneWordTerm('[x]', 'nincs slug', 'nincs-slug') } })
   data.definitions[0].body = [
     { type: 'narrative', content: 'Törzs [[no-slug-term]].' },
     { type: 'claim', name: 'unslugged-claim', content: 'Állítás.' },

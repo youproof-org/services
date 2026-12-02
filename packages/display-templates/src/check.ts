@@ -1,5 +1,6 @@
 import { builtIn, BUILTINS, parseExpr, skipWs, tokenize, type TemplateExpr } from './expression'
-import type { DisplayTemplateTargetType, LocaleCases } from './types'
+import { missingRulesetMessage, type LocaleRulesets } from './rulesets'
+import type { DisplayTemplate, DisplayTemplateCollection, DisplayTemplateTargetType, LocaleCases } from './types'
 
 type ContextShape = 'text' | 'label' | { readonly [field: string]: ContextShape }
 
@@ -27,7 +28,7 @@ export const TEMPLATE_CONTEXT_SHAPES = {
   proof: ENTITY_SHAPE,
   remark: ENTITY_SHAPE,
   claim: { index: 'text', name: 'text', type: 'text', label: 'label', parent: LABELLED_PARENT_SHAPE },
-  term: { name: 'text', type: 'text', parent: LABELLED_PARENT_SHAPE },
+  term: { name: 'text', type: 'text', label: 'label', parent: LABELLED_PARENT_SHAPE },
 } as const satisfies Record<DisplayTemplateTargetType, ContextShape>
 
 type ExprKind = 'text' | 'label' | 'object' | 'invalid'
@@ -179,4 +180,84 @@ export function checkLinkText(text: string): string[] {
   }
   checkLinks(brackets, 'at-most-one', errors)
   return [...errors]
+}
+
+function rulesetsCalled(expr: TemplateExpr, out: Map<string, string>): void {
+  if (expr.kind !== 'call') return
+  const ruleset = builtIn(expr.name)?.ruleset
+  if (ruleset && !out.has(ruleset)) out.set(ruleset, expr.name)
+  for (const arg of expr.args) rulesetsCalled(arg, out)
+}
+
+function templateForms(template: DisplayTemplate): string[] {
+  if (template.kind === 'single') return [template.template]
+  const { first, middle, last, only } = template.list.item
+  return only === undefined ? [first, middle, last] : [first, middle, last, only]
+}
+
+/**
+ * The templates of one locale's collection that call a built-in applying a
+ * ruleset the locale doesn't have, such as `the()` without `definite-articles`.
+ * Empty when every ruleset a template needs is there.
+ */
+export function checkCollectionRulesets(
+  collection: DisplayTemplateCollection,
+  locale: string,
+  rulesets: LocaleRulesets | undefined,
+): string[] {
+  const errors: string[] = []
+  for (const [name, template] of Object.entries(collection)) {
+    const needed = new Map<string, string>()
+    for (const form of templateForms(template)) {
+      for (const part of tokenize(form)) {
+        if (part.kind !== 'expr') continue
+        const parsed = parseExpr(part.source)
+        if (parsed) rulesetsCalled(parsed.value, needed)
+      }
+    }
+    for (const [ruleset, fn] of needed) {
+      if (!rulesets?.[ruleset]) errors.push(missingRulesetMessage(name, fn, ruleset, locale))
+    }
+  }
+  return errors
+}
+
+export interface TemplateLabelCases {
+  label: string[]
+  parentLabel: string[]
+}
+
+function labelPathOf(expr: TemplateExpr | undefined): keyof TemplateLabelCases | undefined {
+  if (expr?.kind !== 'path' || expr.segments[0] !== 'target') return undefined
+  const path = expr.segments.slice(1).join('.')
+  if (path === 'label') return 'label'
+  if (path === 'parent.label') return 'parentLabel'
+  return undefined
+}
+
+function labelCasesIn(expr: TemplateExpr, out: Record<keyof TemplateLabelCases, Set<string>>): void {
+  if (expr.kind !== 'call') return
+  const params = builtIn(expr.name)?.params
+  const caseIndex = params?.indexOf('case') ?? -1
+  const labelPath = params ? labelPathOf(expr.args[params.indexOf('label')]) : undefined
+  const caseArg = caseIndex >= 0 ? expr.args[caseIndex] : undefined
+  if (caseArg?.kind === 'string' && labelPath) out[labelPath].add(caseArg.value)
+  for (const arg of expr.args) labelCasesIn(arg, out)
+}
+
+/**
+ * The case keys a template reads through `base`, `suffix` and `inflect` from
+ * `target.label` and from `target.parent.label`, in the order it first reads them.
+ * A reference resolves only when the label variants it renders define each of them.
+ */
+export function templateLabelCases(template: DisplayTemplate): TemplateLabelCases {
+  const found = { label: new Set<string>(), parentLabel: new Set<string>() }
+  for (const form of templateForms(template)) {
+    for (const part of tokenize(form)) {
+      if (part.kind !== 'expr') continue
+      const parsed = parseExpr(part.source)
+      if (parsed) labelCasesIn(parsed.value, found)
+    }
+  }
+  return { label: [...found.label], parentLabel: [...found.parentLabel] }
 }

@@ -37,11 +37,13 @@ test('an unknown type or locale throws', () => {
   assert.throws(() => labels('xx', 'theorem'), /No labels for locale 'xx'/)
 })
 
-test('every variant in a locale defines exactly the cases the locale declares', () => {
-  const cases = [...labelCases('hu')].sort()
+test('every variant in a locale defines only cases the locale declares', () => {
+  const cases = labelCases('hu')
   for (const type of LABEL_TYPES) {
     for (const variant of labelVariants('hu', type)) {
-      assert.deepEqual(Object.keys(labels('hu', type, variant).cases).sort(), cases, `${type}.${variant}`)
+      for (const key of Object.keys(labels('hu', type, variant).cases ?? {})) {
+        assert.ok(cases.includes(key), `${type}.${variant}: case '${key}'`)
+      }
     }
   }
 })

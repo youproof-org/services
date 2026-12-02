@@ -9,7 +9,7 @@ function outlineEntity(node: KbNode): OutlineEntity {
     label: node.label,
     claimLabel: node.type === 'proof' ? undefined : node.claimLabel,
     body: node.body,
-    terms: Object.keys(node.terms ?? {}),
+    terms: Object.entries(node.terms ?? {}).map(([key, term]) => ({ key, default: term.default, variants: term.variants })),
     attached: node.type === 'remark' && node.attachedTo !== undefined,
   }
 }

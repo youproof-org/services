@@ -1,4 +1,4 @@
-import { decodeInlineEntities, inlineTokens, segmentsText, type InlineToken } from '@youproof.org/display-templates'
+import { capitalizeSegments, decodeInlineEntities, placedInlineTokens, segmentsText, type InlineToken } from '@youproof.org/display-templates'
 import type { ContentBlock, KbNode, RefList, TermMap } from './types'
 
 // The meta-description of a knowledge-base entity page: the opening prose of its
@@ -76,7 +76,10 @@ function firstProse(
  * - A `[i]` reference and a `[[term]]` become the words they display, so the sentence
  *   stays a sentence. A term's display form may itself mark which part is the
  *   link text (`a [gyűrű] definíciója`), and a ref's resolved segments are joined
- *   without their link markup; any bracket left is markup too and comes out.
+ *   without their link markup; any bracket left is markup too and comes out. A ref
+ *   that starts a sentence is capitalized, by the rule `InlineText` capitalizes it on
+ *   the page (`atSentenceStart`, with a bold run's inner text starting a sentence
+ *   when the run does).
  * - `$math$` survives only while it reads as text — a bare symbol like `R` or
  *   `a*b`. Anything with a backslash or a brace is a TeX command that would reach
  *   the search result as `\Z` or `\frac{m}{d}`, so it is dropped instead. The
@@ -89,11 +92,11 @@ function plainInline(text: string, refs: RefList | undefined, terms: TermMap | u
   return plain.replace(/\s+/g, ' ').trim()
 }
 
-function tokens(text: string, refs: RefList | undefined, terms: TermMap | undefined): string {
+function tokens(text: string, refs: RefList | undefined, terms: TermMap | undefined, startsSentence = true): string {
   let out = ''
   let last = 0
-  for (const { token, start, source } of inlineTokens(text)) {
-    out += text.slice(last, start) + tokenText(token, source, refs, terms)
+  for (const { token, start, source, sentenceStart } of placedInlineTokens(text, startsSentence)) {
+    out += text.slice(last, start) + tokenText(token, source, refs, terms, sentenceStart)
     last = start + source.length
   }
   return out + text.slice(last)
@@ -104,18 +107,20 @@ function tokenText(
   source: string,
   refs: RefList | undefined,
   terms: TermMap | undefined,
+  sentenceStart: boolean,
 ): string {
   switch (token.kind) {
     // Emphasis is emphasis: the markers go, and the words inside are still markup.
     case 'bold-italic':
     case 'bold':
+      return tokens(token.inner, refs, terms, sentenceStart)
     case 'sup':
-      return tokens(token.inner, refs, terms)
+      return tokens(token.inner, refs, terms, false)
     case 'math':
       return /[\\{}]/.test(token.source) ? '' : token.source
     case 'ref': {
       const ref = refs?.[token.index]
-      return (ref && display(segmentsText(ref.segments), refs, terms)) ?? source
+      return (ref && display(segmentsText(sentenceStart ? capitalizeSegments(ref.segments) : ref.segments), refs, terms)) ?? source
     }
     case 'legacy-ref':
       return source
@@ -141,7 +146,7 @@ function display(
   refs: RefList | undefined,
   terms: TermMap | undefined,
 ): string | undefined {
-  return value === undefined ? undefined : tokens(value.replace(/[[\]]/g, ''), refs, terms)
+  return value === undefined ? undefined : tokens(value.replace(/[[\]]/g, ''), refs, terms, false)
 }
 
 /**

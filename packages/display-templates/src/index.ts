@@ -1,6 +1,34 @@
 export * from './types'
-export { BUILTINS, resolveTemplate, TemplateCaseError, type BuiltIn, type BuiltInFn, type ParamKind } from './expression'
-export { checkLinkText, checkTemplate, TEMPLATE_CONTEXT_SHAPES, type TemplateCheckOptions } from './check'
+export {
+  BUILTINS,
+  DEFINITE_ARTICLES,
+  resolveTemplate,
+  TemplateCaseError,
+  type BuiltIn,
+  type BuiltInFn,
+  type ParamKind,
+  type TemplateResolveOptions,
+} from './expression'
+export {
+  checkCollectionRulesets,
+  checkLinkText,
+  checkTemplate,
+  TEMPLATE_CONTEXT_SHAPES,
+  templateLabelCases,
+  type TemplateCheckOptions,
+  type TemplateLabelCases,
+} from './check'
+export {
+  applyRuleset,
+  readRuleset,
+  RulesetError,
+  rulesetFileName,
+  type LocaleRulesets,
+  type Ruleset,
+  type RulesetCondition,
+  type RulesetReadResult,
+  type RulesetRule,
+} from './rulesets'
 export { capitalizeSegments, joinSegments, linkSegments, segmentsText } from './segments'
 export { DisplayListError, resolveDisplay, resolveList, resolveSingle, targetCountError, type ListMember } from './resolve'
 export { readDisplayTemplateCollection, type CollectionReadOptions, type CollectionReadResult } from './collection'

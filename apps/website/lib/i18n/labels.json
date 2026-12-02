@@ -1,6 +1,16 @@
 {
   "hu": {
-    "cases": ["ine", "ela", "acc", "all", "dat", "sub", "ins", "pl", "pl-ine", "poss", "poss-dat", "poss-ine", "poss-ela"],
+    "cases": [
+      "ine", "ela", "acc", "all", "dat", "sub", "ins", "pl", "pl-ine", "poss", "poss-dat", "poss-ine", "poss-ela",
+      "ill", "sup", "del", "ade", "abl", "for", "ess", "ter", "tra",
+      "pl-acc", "pl-dat", "pl-ela", "pl-ill", "pl-sup", "pl-del", "pl-sub", "pl-ade", "pl-abl", "pl-all", "pl-ins", "pl-for",
+      "poss-acc", "poss-ill", "poss-sup", "poss-sub", "poss-ade", "poss-abl", "poss-all", "poss-ins", "poss-for",
+      "pl-poss", "pl-poss-acc", "pl-poss-dat", "pl-poss-ela", "pl-poss-sup", "pl-poss-del", "pl-poss-sub", "pl-poss-ade", "pl-poss-abl", "pl-poss-all", "pl-poss-ins", "pl-poss-for",
+      "poss-1pl", "poss-1pl-acc", "poss-1pl-all", "poss-3pl", "poss-3pl-acc", "poss-3pl-dat", "poss-3pl-sup", "poss-3pl-ins", "poss-3pl-for",
+      "pl-poss-1pl", "pl-poss-1pl-sub", "pl-poss-1pl-all", "pl-poss-1pl-ins", "pl-poss-3pl", "pl-poss-3pl-acc", "pl-poss-3pl-dat",
+      "adj",
+      "v-3sg-def", "v-3pl-def", "v-1pl-def", "v-1pl", "v-past-1pl-def", "v-3pl", "v-inf", "v-pot-1pl", "v-adv"
+    ],
     "definition": {
       "default": "definition",
       "variants": {

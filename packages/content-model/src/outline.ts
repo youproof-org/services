@@ -2,6 +2,7 @@ import { fqnJoin } from './fqn'
 import type { KbEntityType } from './labels'
 import { buildEmbedding, chapterIndexLabel, sectionIndexLabel, type Embedding } from './numbering'
 import { buildContentPositions } from './positions'
+import type { TermVariant } from './terms'
 
 /**
  * The content as the numbering and the reference templates read it: plain data
@@ -69,13 +70,21 @@ export interface OutlineEntity {
   /** The claim label variant the entity names for its claims; absent for the claim default. */
   claimLabel?: string
   body: readonly OutlineBlock[]
-  /** The keys of the terms the entity defines, in the order the file lists them. */
-  terms: readonly string[]
+  /** The terms the entity defines, in the order the file lists them. */
+  terms: readonly OutlineTerm[]
   /**
    * Read for a remark only: true when a definition, theorem or proof lists it among
    * its remarks. Such a remark is numbered with its owner, not on its own.
    */
   attached: boolean
+}
+
+/** A term as a reference template reads it: the words a reference can render for it. */
+export interface OutlineTerm {
+  key: string
+  /** The variant a reference renders when it names none. */
+  default: string
+  variants: Readonly<Record<string, TermVariant>>
 }
 
 export type StandaloneKind = 'article' | 'newsletter' | 'page' | 'landing'

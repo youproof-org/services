@@ -125,7 +125,7 @@ test('a case the target\'s locale does not declare fails the build, naming the o
 
 test('a case applied to something that is not a label throws rather than rendering nothing', () => {
   assert.throws(
-    () => resolveTemplate("{base('ine', target.label)}", { target: { index: '1.' } }),
+    () => resolveTemplate("{base('ine', target.label)}", { target: { index: '1.' } }, { template: 'test', locale: 'hu', rulesets: undefined }),
     (err) => err instanceof TemplateCaseError && /case 'ine' is applied to something that is not a label/.test(err.message),
   )
 })

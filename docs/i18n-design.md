@@ -243,20 +243,40 @@ names a template of the locale of the file it is written in. Two rules follow:
   depends on the language. Two locales may use the same name for the same shape, and
   nothing requires them to.
 - Translating a content file means choosing its references' templates again, not only
-  translating its text.
+  translating its text. The same goes for a term's words: a term's `variants` are in
+  the language of its file, so a translated file declares the variants its own
+  references need, and a reference's `variant` names one of them. Variant keys aren't
+  shared between locales the way term keys are.
 
 The case keys a template inflects a label with (`base`, `suffix`, `inflect`) come from
 the label registry, `lib/i18n/labels.json`, which `lib/i18n/labels.ts` checks with
 `validateLabelRegistry` from `packages/content-model` when it loads. The registry holds
 each locale's words for the knowledge-base entity types and for a claim, the claim
-nouns a `claim-label` names. The load-time check of a template accepts
-a case key that any locale declares. When a reference resolves, the key must exist on
-the target's label in the target's own locale, or the build fails. So besides its
-`locales.json` entry, a new locale needs an entry in the label registry, with a word
-for every label type, and a collection file in the content repo before its references
-render. The engine needs no change unless the locale needs a builtin it lacks. The
-builtins are code in `packages/display-templates`, and `the` returns the Hungarian
-definite article.
+nouns a `claim-label` names. A locale's `cases` is the vocabulary of case keys, one list
+for labels and terms: a label variant in the registry and a term variant may define
+only keys their locale declares, and each defines just the cases its references use.
+The load-time check of a template accepts a case key that any locale declares. When a
+reference resolves, the case must exist on the label it renders: the entity's or
+claim's label variant in the target's locale, or the term's variant. Otherwise the
+build fails on that reference.
+
+`the` answers from the `definite-articles` ruleset of the template's locale, which is
+the locale of the collection the template is in and of the file that holds the
+reference. The rulesets are content: one file per ruleset and locale at
+`content/rulesets/{ruleset-name}.{locale}.yaml` in the content repo, read by
+`loadRulesetCollections` in `lib/content/loader.ts`. The Hungarian ruleset holds the
+number rules and the first-letter rules, and has no catch-all, so a string none of its
+rules matches fails the build. A ruleset for a language with one article can be a
+single `{ if: always, then: … }` rule.
+[Content site & static generation](content-site-and-static-generation.md#display-templates)
+describes the rule format.
+
+So besides its `locales.json` entry, a new locale needs an entry in the label registry,
+with a word for every label type, and a collection file in the content repo before its
+references render. If any of its templates calls `the`, it also needs a
+`definite-articles` ruleset, or the build fails. The engine needs no change unless the
+locale needs a builtin it lacks. The builtins are code in
+`packages/display-templates`; what `the` answers in each locale is data.
 [Content site & static generation](content-site-and-static-generation.md#references)
 describes the reference and template formats.
 

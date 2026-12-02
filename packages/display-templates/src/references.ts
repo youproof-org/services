@@ -11,6 +11,8 @@ export interface ReferenceItem {
   display?: string
   /** Literal link text, with `[...]` marking the link. */
   text?: string
+  /** The variant of the target term a `display` item renders; absent for the term's default. */
+  variant?: string
   /** One or more. A single `target` in the YAML reads as a list of one. */
   targets: RefTarget[]
 }
@@ -46,7 +48,7 @@ export interface ReferencesReadResult {
   problems: ReferenceProblem[]
 }
 
-const REFERENCE_KEYS = ['display', 'text', 'target', 'targets']
+const REFERENCE_KEYS = ['display', 'text', 'variant', 'target', 'targets']
 
 /**
  * The fields of each kind of content file whose blocks hold reference tokens, in
@@ -161,6 +163,23 @@ function checkDisplay(display: string, targets: RefTarget[], where: string, scop
   if (countError && targets.length > 0) problems.push(`${where}: template '${display}' ${countError}`)
 }
 
+function readVariant(raw: unknown, targets: RefTarget[], where: string, problems: string[]): string | undefined {
+  if (raw === undefined) return undefined
+  if (typeof raw !== 'string' || raw === '') {
+    problems.push(`${where}: 'variant' must name a variant of the target term`)
+    return undefined
+  }
+  for (const target of targets) {
+    if (target.type !== 'term') {
+      problems.push(
+        `${where}: 'variant' names a variant of a term, and '${refTargetKey(target)}' is ` +
+          `${target.type === 'external' ? 'a URL' : `a ${target.type}`}`,
+      )
+    }
+  }
+  return raw
+}
+
 function readReferenceItem(raw: unknown, index: number, scope: ReferenceScope, problems: string[]): ReferenceItem | undefined {
   const where = `reference [${index}]`
   if (!isMapping(raw)) {
@@ -183,7 +202,11 @@ function readReferenceItem(raw: unknown, index: number, scope: ReferenceScope, p
       return undefined
     }
     checkDisplay(raw.display, targets, where, scope, problems)
-    return { display: raw.display, targets }
+    const variant = readVariant(raw.variant, targets, where, problems)
+    return variant === undefined ? { display: raw.display, targets } : { display: raw.display, variant, targets }
+  }
+  if (raw.variant !== undefined) {
+    problems.push(`${where}: a 'text' item has no 'variant': name a term template in 'display' to render a variant`)
   }
   if (typeof raw.text !== 'string' || raw.text === '') {
     problems.push(`${where}: 'text' must be non-empty link text`)

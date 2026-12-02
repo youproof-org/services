@@ -11,7 +11,10 @@ import {
   parseYaml,
   readCollection,
   readFileReferences,
+  readTermMap,
   referenceTokenPositions,
+  templateLabelCases,
+  checkCollectionRulesets,
 } from '../content-checker.mjs'
 
 const registry = JSON.parse(readFileSync(new URL('../../../apps/website/lib/i18n/labels.json', import.meta.url), 'utf8'))
@@ -98,4 +101,45 @@ test('token positions are the tokens the site reads, in reading order, at their 
 test('a file without references reads as null', () => {
   assert.equal(readFileReferences({ type: 'book', name: 'b' }, {}), null)
   assert.deepEqual(referenceTokenPositions('type: book\nname: b\n'), [])
+})
+
+test("a template's target.label case keys are what a reference's variant must define", () => {
+  const parsed = parseYaml(`
+the-term-label-ine:
+  targets: [term]
+  template: "{the(base('ine', target.label))} [{base('ine', target.label)}]{suffix('ine', target.label)}"
+term-list:
+  targets: [term]
+  list:
+    count: { min: 2 }
+    item: { first: '[{target.label.canonical}]', separator: ', ' }
+`)
+  assert.ok('doc' in parsed)
+  const { collection, errors } = readCollection(parsed.doc, localeCases(registry))
+  assert.deepEqual(templateLabelCases(collection['the-term-label-ine']), { label: ['ine'], parentLabel: [] })
+  assert.deepEqual(checkCollectionRulesets(collection, 'hu', {}), [
+    "template 'the-term-label-ine': the() needs the 'definite-articles' ruleset, and 'hu' has none: add definite-articles.hu.yaml",
+  ])
+  assert.deepEqual(errors, [
+    "template 'term-list': a list template doesn't take 'term' targets: a reference to a term has one target, so a chain of terms is one reference per term",
+  ])
+})
+
+test('terms are read with the reader the build uses', () => {
+  const scope = { locale: 'hu', cases: localeCases(registry).hu }
+  const { terms, errors } = readTermMap(
+    { unit: { display: '[egységelem]', default: 'egysegelem', variants: { egysegelem: { canonical: 'egységelem', cases: { ine: { base: 'egységelem', suffix: 'ben' } } } } } },
+    scope,
+  )
+  assert.deepEqual(errors, [])
+  assert.equal(terms.unit.canonical, 'egységelem')
+  assert.match(readTermMap({ unit: { display: '[e]', canonical: 'e' } }, scope).errors[0], /'canonical' and 'synonyms' on a term are no longer supported/)
+})
+
+test('a variant on an item whose target is not a term is a reference problem', () => {
+  const read = readFileReferences(
+    { type: 'definition', name: 'd', references: [{ display: 'the-index', variant: 'v', target: 'theorems.t' }], body: [{ type: 'narrative', content: '[0]' }] },
+    { [DEFAULT_LOCALE]: collections().collection },
+  )
+  assert.deepEqual(read.errors, ["reference [0]: 'variant' names a variant of a term, and 'theorems.t' is a theorem"])
 })

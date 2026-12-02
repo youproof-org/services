@@ -1267,15 +1267,15 @@ function readDoubleQuotedScalar(state, nodeIndent) {
   throwError(state, "unexpected end of the stream within a double quoted scalar");
 }
 function readFlowCollection(state, nodeIndent) {
-  var readNext = true, _line, _lineStart, _pos, _tag = state.tag, _result, _anchor = state.anchor, following, terminator, isPair, isExplicitPair, isMapping3, overridableKeys = /* @__PURE__ */ Object.create(null), keyNode, keyTag, valueNode, ch;
+  var readNext = true, _line, _lineStart, _pos, _tag = state.tag, _result, _anchor = state.anchor, following, terminator, isPair, isExplicitPair, isMapping5, overridableKeys = /* @__PURE__ */ Object.create(null), keyNode, keyTag, valueNode, ch;
   ch = state.input.charCodeAt(state.position);
   if (ch === 91) {
     terminator = 93;
-    isMapping3 = false;
+    isMapping5 = false;
     _result = [];
   } else if (ch === 123) {
     terminator = 125;
-    isMapping3 = true;
+    isMapping5 = true;
     _result = {};
   } else {
     return false;
@@ -1291,7 +1291,7 @@ function readFlowCollection(state, nodeIndent) {
       state.position++;
       state.tag = _tag;
       state.anchor = _anchor;
-      state.kind = isMapping3 ? "mapping" : "sequence";
+      state.kind = isMapping5 ? "mapping" : "sequence";
       state.result = _result;
       return true;
     } else if (!readNext) {
@@ -1324,7 +1324,7 @@ function readFlowCollection(state, nodeIndent) {
       composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
       valueNode = state.result;
     }
-    if (isMapping3) {
+    if (isMapping5) {
       storeMappingPair(state, _result, overridableKeys, keyTag, keyNode, valueNode, _line, _lineStart, _pos);
     } else if (isPair) {
       _result.push(storeMappingPair(state, null, overridableKeys, keyTag, keyNode, valueNode, _line, _lineStart, _pos));
@@ -2754,6 +2754,118 @@ function labelCases(registry, locale) {
   return localeEntry(registry, locale).cases;
 }
 
+// ../content-model/src/terms.ts
+var TERM_MIGRATION_SCRIPT = "scripts/migrate-term-forms.mjs";
+var isMapping = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var has = (record, key) => Object.prototype.hasOwnProperty.call(record, key);
+function readTermMap(raw, scope) {
+  if (raw === void 0 || raw === null) return { terms: void 0, errors: [] };
+  if (!isMapping(raw)) return { terms: void 0, errors: ["'terms' must be a mapping of term keys to terms"] };
+  const terms = {};
+  const errors = [];
+  for (const [key, value] of Object.entries(raw)) {
+    const termErrors = [];
+    const term = readTerm(value, `terms.${key}`, scope, termErrors);
+    if (term && termErrors.length === 0) terms[key] = term;
+    errors.push(...termErrors);
+  }
+  return { terms, errors };
+}
+function readTerm(raw, where, scope, errors) {
+  if (!isMapping(raw)) {
+    errors.push(`${where}: a term must be a mapping`);
+    return void 0;
+  }
+  if (has(raw, "canonical") || has(raw, "synonyms")) {
+    errors.push(
+      `${where}: 'canonical' and 'synonyms' on a term are no longer supported. A term now lists its words under 'variants', each with a 'canonical' word, 'synonym: true' when the glossary lists it, and the 'cases' its references use, and 'default' names the variant that is the term's canonical form. Run ${TERM_MIGRATION_SCRIPT} in the content repo to convert the file.`
+    );
+    return void 0;
+  }
+  if (!has(raw, "default")) errors.push(`${where}: no 'default' variant`);
+  if (!has(raw, "variants")) {
+    errors.push(`${where}: no 'variants'`);
+    return void 0;
+  }
+  if (!isMapping(raw.variants)) {
+    errors.push(`${where}: 'variants' must be a mapping of variant keys to variants`);
+    return void 0;
+  }
+  const variants = {};
+  const variantByCanonical = /* @__PURE__ */ new Map();
+  for (const [name, value] of Object.entries(raw.variants)) {
+    const variant = readVariant(value, `${where}.variants.${name}`, name, scope, errors);
+    if (!variant) continue;
+    variants[name] = variant;
+    const earlier = variantByCanonical.get(variant.canonical);
+    if (earlier !== void 0) {
+      errors.push(`${where}: variants '${earlier}' and '${name}' have the same canonical word '${variant.canonical}'`);
+    } else {
+      variantByCanonical.set(variant.canonical, name);
+    }
+  }
+  if (!has(raw, "default")) return void 0;
+  const defaultName = raw.default;
+  if (typeof defaultName !== "string" || !has(raw.variants, defaultName)) {
+    errors.push(`${where}: default '${String(defaultName)}' is not one of its variants`);
+    return void 0;
+  }
+  const defaultVariant = variants[defaultName];
+  if (!defaultVariant) return void 0;
+  return {
+    display: raw.display,
+    ...raw.slug !== void 0 ? { slug: raw.slug } : {},
+    default: defaultName,
+    variants,
+    canonical: defaultVariant.canonical,
+    synonyms: Object.values(variants).filter((variant) => variant.synonym === true).map((variant) => variant.canonical)
+  };
+}
+function readVariant(raw, where, name, scope, errors) {
+  const before = errors.length;
+  if (!KEBAB_CASE.test(name)) errors.push(`${where}: variant key is not kebab-case`);
+  if (!isMapping(raw)) {
+    errors.push(`${where}: a variant must be a mapping`);
+    return void 0;
+  }
+  if (typeof raw.canonical !== "string" || raw.canonical === "") errors.push(`${where}: no canonical word`);
+  if (raw.synonym !== void 0 && typeof raw.synonym !== "boolean") {
+    errors.push(`${where}: 'synonym' must be true or false`);
+  }
+  let cases;
+  if (raw.cases !== void 0) {
+    if (!isMapping(raw.cases)) {
+      errors.push(`${where}: 'cases' must be a mapping of case keys to forms`);
+    } else {
+      cases = {};
+      for (const [key, form] of Object.entries(raw.cases)) {
+        const read = readForm(form, `${where}: case '${key}'`, errors);
+        if (!scope.cases.includes(key)) errors.push(`${where}: case '${key}' is not declared for '${scope.locale}'`);
+        else if (read) cases[key] = read;
+      }
+    }
+  }
+  if (errors.length > before) return void 0;
+  return {
+    canonical: raw.canonical,
+    ...raw.synonym !== void 0 ? { synonym: raw.synonym } : {},
+    ...cases !== void 0 ? { cases } : {}
+  };
+}
+function readForm(raw, where, errors) {
+  const base2 = isMapping(raw) ? raw.base : void 0;
+  if (typeof base2 !== "string" || base2 === "") {
+    errors.push(`${where} has no base`);
+    return void 0;
+  }
+  const suffix2 = raw.suffix;
+  if (suffix2 !== void 0 && typeof suffix2 !== "string") {
+    errors.push(`${where} has a suffix that is not text`);
+    return void 0;
+  }
+  return suffix2 === void 0 ? { base: base2 } : { base: base2, suffix: suffix2 };
+}
+
 // ../content-model/src/locales.ts
 function localeCodes(data) {
   const locales = typeof data === "object" && data !== null ? data.locales : void 0;
@@ -2781,24 +2893,152 @@ var TARGET_TYPES = {
 };
 var TEMPLATE_TARGET_TYPES = Object.keys(TARGET_TYPES);
 
-// ../display-templates/src/expression.ts
-function the(val) {
-  const str2 = typeof val === "string" ? val : "";
-  const match = str2.match(/^(\d+)/);
-  if (!match) return "a";
-  const n = parseInt(match[1], 10);
-  const vowelStarting = /* @__PURE__ */ new Set([1, 5, 50]);
-  return vowelStarting.has(n) ? "az" : "a";
+// ../display-templates/src/rulesets.ts
+var RULE_KEYS = ["if", "then", "params"];
+var CONDITIONS = ["starts-with", "regex", "always"];
+var REGEX_FLAGS = "iu";
+var RULESET_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.([^.]+)\.yaml$/;
+function rulesetFileName(fileName) {
+  const match = RULESET_FILE.exec(fileName);
+  return match ? { name: match[1], locale: match[2] } : void 0;
 }
-function capital(val) {
+function isMapping2(raw) {
+  return typeof raw === "object" && raw !== null && !Array.isArray(raw);
+}
+function compileError(pattern) {
+  try {
+    new RegExp(pattern, REGEX_FLAGS);
+    return void 0;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+function readParams(condition, raw, problems) {
+  const hasParams = Object.prototype.hasOwnProperty.call(raw, "params");
+  if (condition === "always") {
+    if (hasParams) problems.push("'always' takes no params");
+    return void 0;
+  }
+  const params = raw.params;
+  if (!Array.isArray(params) || params.some((param) => typeof param !== "string" || param === "")) {
+    problems.push(
+      condition === "regex" ? "'regex' takes 'params' with one pattern" : "'starts-with' takes 'params' with one or more non-empty prefixes"
+    );
+    return void 0;
+  }
+  if (condition === "regex") {
+    if (params.length !== 1) {
+      problems.push(`'regex' takes one pattern, not ${params.length}`);
+      return void 0;
+    }
+    const error = compileError(params[0]);
+    if (error) {
+      problems.push(`pattern '${params[0]}' doesn't compile: ${error}`);
+      return void 0;
+    }
+  } else if (params.length === 0) {
+    problems.push("'starts-with' takes one or more prefixes");
+    return void 0;
+  }
+  return params;
+}
+function readRule(raw, problems) {
+  if (!isMapping2(raw)) {
+    problems.push(`a rule must map ${RULE_KEYS.join(", ")}`);
+    return void 0;
+  }
+  for (const key of Object.keys(raw)) {
+    if (!RULE_KEYS.includes(key)) problems.push(`unknown key '${key}'. Known: ${RULE_KEYS.join(", ")}`);
+  }
+  const condition = raw.if;
+  const result = raw.then;
+  if (condition === void 0) problems.push("no 'if'");
+  else if (!CONDITIONS.includes(condition)) {
+    problems.push(`'${String(condition)}' is not a condition. Known: ${CONDITIONS.join(", ")}`);
+  }
+  if (result === void 0) problems.push("no 'then'");
+  else if (typeof result !== "string" || result === "") problems.push("'then' must be non-empty text");
+  if (!CONDITIONS.includes(condition)) return void 0;
+  const params = readParams(condition, raw, problems);
+  if (typeof result !== "string" || result === "") return void 0;
+  if (condition === "always") return { if: "always", then: result };
+  if (!params) return void 0;
+  return condition === "regex" ? { if: "regex", params: [params[0]], then: result } : { if: "starts-with", params, then: result };
+}
+function readRuleset(raw, name, locale) {
+  const errors = [];
+  if (!KEBAB_CASE.test(name)) errors.push(`the ruleset name '${name}' is not kebab-case.`);
+  if (!Array.isArray(raw)) {
+    errors.push("the file must be a list of rules.");
+    return { ruleset: void 0, errors };
+  }
+  if (raw.length === 0) errors.push("the ruleset has no rules.");
+  const rules = [];
+  raw.forEach((entry, index) => {
+    const problems = [];
+    if (index > 0 && rules[rules.length - 1]?.if === "always") {
+      problems.push("it comes after an 'always' rule, which must be the last");
+    }
+    const rule = readRule(entry, problems);
+    if (problems.length > 0) errors.push(...problems.map((problem) => `rule ${index + 1}: ${problem}.`));
+    else if (rule) rules.push(rule);
+  });
+  return errors.length > 0 ? { ruleset: void 0, errors } : { ruleset: { name, locale, rules }, errors };
+}
+var RulesetError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "RulesetError";
+  }
+};
+function missingRulesetMessage(template, fn, ruleset, locale) {
+  return `template '${template}': ${fn}() needs the '${ruleset}' ruleset, and '${locale}' has none: add ${ruleset}.${locale}.yaml`;
+}
+var compiled = /* @__PURE__ */ new Map();
+function compiledPattern(pattern) {
+  let regex = compiled.get(pattern);
+  if (!regex) {
+    regex = new RegExp(pattern, REGEX_FLAGS);
+    compiled.set(pattern, regex);
+  }
+  return regex;
+}
+function matches(rule, text) {
+  if (rule.if === "always") return true;
+  if (rule.if === "regex") return compiledPattern(rule.params[0]).test(text);
+  const lower = text.toLowerCase();
+  return rule.params.some((prefix) => lower.startsWith(prefix.toLowerCase()));
+}
+function applyRuleset(ruleset, text, template) {
+  const rule = ruleset.rules.find((candidate) => matches(candidate, text));
+  if (rule) return rule.then;
+  const where = template === void 0 ? "" : ` in template '${template}'`;
+  throw new RulesetError(
+    `no rule of the '${ruleset.name}' ruleset for '${ruleset.locale}' matches '${text}'${where}: add a rule to ${ruleset.name}.${ruleset.locale}.yaml`
+  );
+}
+
+// ../display-templates/src/expression.ts
+var DEFINITE_ARTICLES = "definite-articles";
+function localeRuleset(options, name, fn) {
+  const ruleset = options.rulesets?.[name];
+  if (ruleset) return ruleset;
+  throw new RulesetError(missingRulesetMessage(options.template, fn, name, options.locale));
+}
+function the(options, val) {
+  const text = typeof val === "string" ? val : "";
+  return applyRuleset(localeRuleset(options, DEFINITE_ARTICLES, "the"), text, options.template);
+}
+function capital(_options, val) {
   const str2 = typeof val === "string" ? val : "";
   return str2 ? str2.charAt(0).toUpperCase() + str2.slice(1) : "";
 }
 var TemplateCaseError = class extends Error {
-  constructor(caseKey, message) {
+  constructor(caseKey, message, label) {
     super(message);
     this.name = "TemplateCaseError";
     this.caseKey = caseKey;
+    this.label = label;
   }
 };
 function getCaseObj(inflCase, labels) {
@@ -2807,25 +3047,25 @@ function getCaseObj(inflCase, labels) {
   if (typeof cases !== "object") {
     throw new TemplateCaseError(key, `case '${key}' is applied to something that is not a label`);
   }
-  const caseVal = cases[key];
+  const caseVal = Object.prototype.hasOwnProperty.call(cases, key) ? cases[key] : void 0;
   if (typeof caseVal !== "object") {
-    throw new TemplateCaseError(key, `case '${key}' is not declared`);
+    throw new TemplateCaseError(key, `the label has no case '${key}'`, labels);
   }
   return caseVal;
 }
-function base(inflCase, labels) {
+function base(_options, inflCase, labels) {
   const b = getCaseObj(inflCase, labels).base;
   return typeof b === "string" ? b : "";
 }
-function suffix(inflCase, labels) {
+function suffix(_options, inflCase, labels) {
   const s = getCaseObj(inflCase, labels).suffix;
   return typeof s === "string" ? s : "";
 }
-function inflect(inflCase, labels) {
-  return base(inflCase, labels) + suffix(inflCase, labels);
+function inflect(options, inflCase, labels) {
+  return base(options, inflCase, labels) + suffix(options, inflCase, labels);
 }
 var BUILTINS = {
-  the: { fn: the, params: ["text"] },
+  the: { fn: the, params: ["text"], ruleset: DEFINITE_ARTICLES },
   capital: { fn: capital, params: ["text"] },
   base: { fn: base, params: ["case", "label"] },
   suffix: { fn: suffix, params: ["case", "label"] },
@@ -2939,7 +3179,7 @@ var TEMPLATE_CONTEXT_SHAPES = {
   proof: ENTITY_SHAPE,
   remark: ENTITY_SHAPE,
   claim: { index: "text", name: "text", type: "text", label: "label", parent: LABELLED_PARENT_SHAPE },
-  term: { name: "text", type: "text", parent: LABELLED_PARENT_SHAPE }
+  term: { name: "text", type: "text", label: "label", parent: LABELLED_PARENT_SHAPE }
 };
 function pathKind(segments, type2, errors) {
   let shape = { target: TEMPLATE_CONTEXT_SHAPES[type2] };
@@ -3045,6 +3285,61 @@ function checkLinkText(text) {
   checkLinks(brackets, "at-most-one", errors);
   return [...errors];
 }
+function rulesetsCalled(expr, out) {
+  if (expr.kind !== "call") return;
+  const ruleset = builtIn(expr.name)?.ruleset;
+  if (ruleset && !out.has(ruleset)) out.set(ruleset, expr.name);
+  for (const arg of expr.args) rulesetsCalled(arg, out);
+}
+function templateForms(template) {
+  if (template.kind === "single") return [template.template];
+  const { first, middle, last, only } = template.list.item;
+  return only === void 0 ? [first, middle, last] : [first, middle, last, only];
+}
+function checkCollectionRulesets(collection, locale, rulesets) {
+  const errors = [];
+  for (const [name, template] of Object.entries(collection)) {
+    const needed = /* @__PURE__ */ new Map();
+    for (const form of templateForms(template)) {
+      for (const part of tokenize(form)) {
+        if (part.kind !== "expr") continue;
+        const parsed = parseExpr(part.source);
+        if (parsed) rulesetsCalled(parsed.value, needed);
+      }
+    }
+    for (const [ruleset, fn] of needed) {
+      if (!rulesets?.[ruleset]) errors.push(missingRulesetMessage(name, fn, ruleset, locale));
+    }
+  }
+  return errors;
+}
+function labelPathOf(expr) {
+  if (expr?.kind !== "path" || expr.segments[0] !== "target") return void 0;
+  const path = expr.segments.slice(1).join(".");
+  if (path === "label") return "label";
+  if (path === "parent.label") return "parentLabel";
+  return void 0;
+}
+function labelCasesIn(expr, out) {
+  if (expr.kind !== "call") return;
+  const params = builtIn(expr.name)?.params;
+  const caseIndex = params?.indexOf("case") ?? -1;
+  const labelPath = params ? labelPathOf(expr.args[params.indexOf("label")]) : void 0;
+  const caseArg = caseIndex >= 0 ? expr.args[caseIndex] : void 0;
+  if (caseArg?.kind === "string" && labelPath) out[labelPath].add(caseArg.value);
+  for (const arg of expr.args) labelCasesIn(arg, out);
+}
+function templateLabelCases(template) {
+  const found = { label: /* @__PURE__ */ new Set(), parentLabel: /* @__PURE__ */ new Set() };
+  for (const form of templateForms(template)) {
+    for (const part of tokenize(form)) {
+      if (part.kind !== "expr") continue;
+      const parsed = parseExpr(part.source);
+      if (parsed) labelCasesIn(parsed.value, found);
+    }
+  }
+  return { label: [...found.label], parentLabel: [...found.parentLabel] };
+}
 
 // ../display-templates/src/resolve.ts
 function describeCount({ min, max }) {
@@ -3067,12 +3362,12 @@ var ITEM_KEYS = ["first", "middle", "last", "only", "separator", "last-separator
 var SEPARATOR_KEYS = ["separator", "last-separator"];
 var COUNT_KEYS = ["min", "max"];
 var GROUP_BY = ["label", "parent", "type"];
-function isMapping(raw) {
+function isMapping3(raw) {
   return typeof raw === "object" && raw !== null && !Array.isArray(raw);
 }
 function readDisplayTemplateCollection(raw, options) {
   if (raw === void 0 || raw === null) return { collection: {}, errors: [] };
-  if (!isMapping(raw)) return { collection: {}, errors: ["the file must map template names to templates."] };
+  if (!isMapping3(raw)) return { collection: {}, errors: ["the file must map template names to templates."] };
   const itemForm = { links: "at-most-one", cases: options.cases };
   const listText = { links: "none", expressions: false, cases: options.cases };
   const reader = new TemplateReader(itemForm, listText);
@@ -3115,7 +3410,7 @@ function readCount(raw, problems) {
     problems.push("'list.count' must be a whole number of at least 1");
     return void 0;
   }
-  if (!isMapping(raw)) {
+  if (!isMapping3(raw)) {
     problems.push("'list.count' must be a number or a range with 'min' and 'max'");
     return void 0;
   }
@@ -3153,7 +3448,7 @@ var TemplateReader = class {
   }
   readDisplayTemplate(name, raw, problems) {
     if (!KEBAB_CASE.test(name)) problems.push("the name is not kebab-case");
-    if (!isMapping(raw)) {
+    if (!isMapping3(raw)) {
       problems.push("a template must be a mapping with 'targets' and 'template' or 'list'");
       return void 0;
     }
@@ -3168,6 +3463,11 @@ var TemplateReader = class {
     if (hasTemplate) {
       const template = this.readForm(raw.template, "template", targets, this.itemForm, problems);
       return template === void 0 ? void 0 : { kind: "single", name, targets, template };
+    }
+    if (targets.includes("term")) {
+      problems.push(
+        "a list template doesn't take 'term' targets: a reference to a term has one target, so a chain of terms is one reference per term"
+      );
     }
     const list = this.readList(raw.list, targets, problems);
     return list && { kind: "list", name, targets, list };
@@ -3189,7 +3489,7 @@ var TemplateReader = class {
     return separator === void 0 ? void 0 : { separator, lastSeparator: lastSeparator ?? separator };
   }
   readItem(raw, targets, problems) {
-    if (!isMapping(raw)) {
+    if (!isMapping3(raw)) {
       problems.push("'list.item' must be a mapping with at least 'first' and 'separator'");
       return void 0;
     }
@@ -3210,7 +3510,7 @@ var TemplateReader = class {
     };
   }
   readList(raw, targets, problems) {
-    if (!isMapping(raw)) {
+    if (!isMapping3(raw)) {
       problems.push("'list' must be a mapping with 'count' and 'item'");
       return void 0;
     }
@@ -3225,7 +3525,7 @@ var TemplateReader = class {
     const item = this.readItem(raw.item, targets, problems);
     let group;
     if (groupBy !== void 0) {
-      if (isMapping(raw.group)) {
+      if (isMapping3(raw.group)) {
         rejectUnknownKeys(raw.group, SEPARATOR_KEYS, "list.group.", problems);
         group = this.readSeparators(raw.group, "list.group", problems);
       } else {
@@ -3300,7 +3600,7 @@ function atSentenceStart(text, index, textStartsSentence = true) {
 }
 
 // ../display-templates/src/references.ts
-var REFERENCE_KEYS = ["display", "text", "target", "targets"];
+var REFERENCE_KEYS = ["display", "text", "variant", "target", "targets"];
 var REFERENCE_TEXT_FIELDS = {
   entity: ["body"],
   section: ["body"],
@@ -3317,7 +3617,7 @@ function referenceTexts(blocks) {
     for (const field of fields) if (typeof field === "string") texts.push(field);
   };
   for (const block of blocks) {
-    if (!isMapping(block)) continue;
+    if (!isMapping3(block)) continue;
     switch (block.type) {
       case "narrative":
       case "claim":
@@ -3395,9 +3695,24 @@ function checkDisplay(display, targets, where, scope, problems) {
   const countError2 = targetCountError(template, targets.length);
   if (countError2 && targets.length > 0) problems.push(`${where}: template '${display}' ${countError2}`);
 }
+function readVariant2(raw, targets, where, problems) {
+  if (raw === void 0) return void 0;
+  if (typeof raw !== "string" || raw === "") {
+    problems.push(`${where}: 'variant' must name a variant of the target term`);
+    return void 0;
+  }
+  for (const target of targets) {
+    if (target.type !== "term") {
+      problems.push(
+        `${where}: 'variant' names a variant of a term, and '${refTargetKey(target)}' is ${target.type === "external" ? "a URL" : `a ${target.type}`}`
+      );
+    }
+  }
+  return raw;
+}
 function readReferenceItem(raw, index, scope, problems) {
   const where = `reference [${index}]`;
-  if (!isMapping(raw)) {
+  if (!isMapping3(raw)) {
     problems.push(`${where}: an item is a mapping with a 'target' and a 'display' or 'text'`);
     return void 0;
   }
@@ -3417,7 +3732,11 @@ function readReferenceItem(raw, index, scope, problems) {
       return void 0;
     }
     checkDisplay(raw.display, targets, where, scope, problems);
-    return { display: raw.display, targets };
+    const variant = readVariant2(raw.variant, targets, where, problems);
+    return variant === void 0 ? { display: raw.display, targets } : { display: raw.display, variant, targets };
+  }
+  if (raw.variant !== void 0) {
+    problems.push(`${where}: a 'text' item has no 'variant': name a term template in 'display' to render a variant`);
   }
   if (typeof raw.text !== "string" || raw.text === "") {
     problems.push(`${where}: 'text' must be non-empty link text`);
@@ -3475,7 +3794,7 @@ function readReferences(raw, scope) {
     problems: problems2
   });
   if (raw === void 0 || raw === null) raw = [];
-  if (isMapping(raw)) {
+  if (isMapping3(raw)) {
     return result([], [
       {
         message: "'references' is a dictionary of named references, which is no longer supported. It is now a list: each item has a 'target' (or 'targets') and a 'display' template name or literal 'text', and the text cites the item by its zero-based index, [0], [1] and so on."
@@ -3590,15 +3909,15 @@ function referenceFileKind(type2) {
   if (STANDALONE_TYPES.includes(type2)) return "standalone";
   return void 0;
 }
-function isMapping2(raw) {
+function isMapping4(raw) {
   return typeof raw === "object" && raw !== null && !Array.isArray(raw);
 }
 function fileLocale(doc) {
-  const locale = isMapping2(doc) ? doc.locale : void 0;
+  const locale = isMapping4(doc) ? doc.locale : void 0;
   return typeof locale === "string" && locale.trim() !== "" ? locale.trim() : DEFAULT_LOCALE;
 }
 function readFileReferences(doc, templates) {
-  if (!isMapping2(doc)) return null;
+  if (!isMapping4(doc)) return null;
   const kind = referenceFileKind(doc.type);
   if (kind === void 0) return null;
   const locale = fileLocale(doc);
@@ -3613,7 +3932,7 @@ function referenceTokenPositions(source) {
     return `[${PLACEHOLDER_BASE + found.length - 1}]`;
   });
   const parsed = parseYaml(placed);
-  if (!("doc" in parsed) || !isMapping2(parsed.doc)) return [];
+  if (!("doc" in parsed) || !isMapping4(parsed.doc)) return [];
   const kind = referenceFileKind(parsed.doc.type);
   if (kind === void 0) return [];
   const positions = [];
@@ -3627,6 +3946,9 @@ function referenceTokenPositions(source) {
 export {
   DEFAULT_LOCALE,
   LOCALES,
+  RulesetError,
+  applyRuleset,
+  checkCollectionRulesets,
   fileLocale,
   isExternalTarget,
   isPathTarget,
@@ -3635,8 +3957,12 @@ export {
   parseYaml,
   readCollection,
   readFileReferences,
+  readRuleset,
+  readTermMap,
   refTargetKey,
   referenceFileKind,
   referenceTokenPositions,
-  referenceTokens
+  referenceTokens,
+  rulesetFileName,
+  templateLabelCases
 };
