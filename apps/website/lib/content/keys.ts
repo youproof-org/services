@@ -11,11 +11,10 @@
  * Now a key IS the reference target: a cross-reference resolves with
  * `graph.theorems.get(target.fqn)` and no key construction at any call site.
  *
- * These live apart from graph.ts because display-template.ts needs them too, and
- * graph.ts imports display-template — so a shared module is the only place both can
- * reach without a cycle.
+ * These live apart from graph.ts so the components and structured-data.ts can
+ * build keys without importing the graph.
  */
-import { fqnJoin } from './fqn'
+import { fqnJoin } from '@youproof.org/content-model'
 import type {
   BookNode,
   ChapterNode,
@@ -30,7 +29,10 @@ export const bookKey = (bookName: string): string => fqnJoin('', 'book', bookNam
 export const partKey = (bookName: string, partName: string): string =>
   fqnJoin(bookKey(bookName), 'part', partName)
 
-/** No part segment: a chapter's address is `{book}.chapters.{chapter}` (see fqn.ts). */
+/**
+ * No part segment: a chapter's address is `{book}.chapters.{chapter}` (see fqn.ts in
+ * packages/content-model).
+ */
 export const chapterKey = (bookName: string, chapterName: string): string =>
   fqnJoin(bookKey(bookName), 'chapter', chapterName)
 

@@ -12,7 +12,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import * as graphModule from '../lib/content/graph.ts'
-import { NS, hu, ref, narrative, embed, raw } from './support/raw-graph.mjs'
+import { NS, hu, ref, narrative, embed, oneWordTerm, raw, termMap } from './support/raw-graph.mjs'
 
 const { buildGraphFromRaw } = graphModule.default ?? graphModule
 
@@ -45,7 +45,7 @@ function secondBook(data, { bookSlug = 'masik-konyv', chapterSlug = 'fejezet-ket
             abstract: [],
             prologue: [],
             epilogue: [],
-            references: {},
+            references: [],
             sections: [],
           },
         ],
@@ -82,7 +82,7 @@ test('the character rule reaches claim names and term keys, not just node names'
   withClaim.definitions[0].body = [{ type: 'claim', name: 'Bad.Name', slug: 'jo', content: 'A.' }]
   assert.throws(() => build(withClaim), /Invalid name 'Bad\.Name'/)
 
-  const withTerm = raw({ terms: { 'complement-in-A': { slug: 'komplementer', canonical: 'k' } } })
+  const withTerm = raw({ terms: { 'complement-in-A': oneWordTerm('[k]', 'k', 'k', { slug: 'komplementer' }) } })
   withTerm.definitions[0].body = [narrative('Törzs.')]
   assert.throws(() => build(withTerm), /Invalid name 'complement-in-A'/)
 })
@@ -113,7 +113,7 @@ test('two chapters in the SAME book sharing a slug fail, even across different p
         locale: 'hu',
         title: 'Második fejezet',
         publishedAt: '2020-01-01 00:00:00',
-        abstract: [], prologue: [], epilogue: [], references: {}, sections: [],
+        abstract: [], prologue: [], epilogue: [], references: [], sections: [],
       },
     ],
   })
@@ -139,7 +139,7 @@ test('two sections in the same chapter sharing a slug fail — duplicate in-page
   const data = raw()
   chapterOf(data).sections.push({
     name: 'szakasz-ketto', slug: 'szakasz', locale: 'hu', title: 'Második szakasz',
-    references: {}, body: [],
+    references: [], body: [],
   })
   assert.throws(() => build(data), /Identifier collision: 'szakasz'.*chapter 'fejezet' sections/s)
 })
@@ -150,7 +150,7 @@ test('two sections in DIFFERENT chapters may share a name AND a slug', () => {
   const data = raw()
   const other = secondBook(data)
   other.sections.push({
-    name: 'szakasz', slug: 'szakasz', locale: 'hu', title: 'Szakasz', references: {}, body: [],
+    name: 'szakasz', slug: 'szakasz', locale: 'hu', title: 'Szakasz', references: [], body: [],
   })
   const g = build(data)
   assert.equal(g.sections.size, 2)
@@ -162,7 +162,7 @@ test('two sections in DIFFERENT chapters may share a name AND a slug', () => {
 
 const standalone = (kind, name, slug, extra = {}) => ({
   kind, name, slug, locale: 'hu', title: name,
-  abstract: [], prologue: [], epilogue: [], sections: [], references: {}, ...extra,
+  abstract: [], prologue: [], epilogue: [], sections: [], references: [], ...extra,
 })
 
 test('two articles sharing a slug fail — same URL', () => {
@@ -208,7 +208,7 @@ test('a definition and a theorem may share a name and a slug', () => {
   const data = raw()
   data.theorems.push({
     ...hu, name: 'def-egy', slug: 'def-egy', title: 'Ütköző tétel',
-    body: [], references: {}, proofSlugs: [], remarkSlugs: [],
+    body: [], references: [], proofSlugs: [], remarkSlugs: [],
   })
   chapterOf(data).sections[0].body.push(embed('theorems.def-egy'))
   const g = build(data)
@@ -219,7 +219,7 @@ test('a definition and a theorem may share a name and a slug', () => {
 test('a claim and a term on one node MAY share a slug — distinct anchor segments', () => {
   // This is a deliberate relaxation: before the anchor grammar nested them under
   // `allitasok.`/`fogalmak.`, both were flat and shared one per-node namespace.
-  const data = raw({ terms: { 'a-term': { slug: 'ugyanaz', canonical: 'ugyanaz' } } })
+  const data = raw({ terms: { 'a-term': oneWordTerm('[ugyanaz]', 'ugyanaz', 'ugyanaz', { slug: 'ugyanaz' }) } })
   data.definitions[0].body = [
     narrative('Törzs [[a-term]].'),
     { type: 'claim', name: 'egy-allitas', slug: 'ugyanaz', content: 'A.' },
@@ -248,7 +248,7 @@ test('a claim block inside a proof fails the build', () => {
 
 test('a term on a proof is accepted — the asymmetry with claims is deliberate', () => {
   const data = raw()
-  data.proofs[0].terms = { 'proof-term': { slug: 'bizonyitas-fogalom', canonical: 'fogalom' } }
+  data.proofs[0].terms = termMap({ 'proof-term': oneWordTerm('[fogalom]', 'fogalom', 'fogalom', { slug: 'bizonyitas-fogalom' }) })
   data.proofs[0].body = [narrative('Bizonyítás [[proof-term]].')]
   const g = build(data)
   assert.equal(g.proofs.get('theorems.tetel-egy.proofs.biz-egy').terms['proof-term'].slug, 'bizonyitas-fogalom')
@@ -321,7 +321,7 @@ test('two theorems listing the same proof fail — one file cannot have two owne
     slug: 'tetel-ketto',
     title: 'Második tétel',
     body: [narrative('Tétel.')],
-    references: {},
+    references: [],
     proofSlugs: ['biz-egy'],
     remarkSlugs: [],
   })
@@ -357,7 +357,7 @@ test('a theorem may list two proofs — both attach, in the authored order', () 
     ...hu,
     name: 'biz-ketto',
     body: [narrative('Másik bizonyítás.')],
-    references: {},
+    references: [],
     remarkSlugs: [],
   })
   chapterOf(data).sections[0].body.push(embed('theorems.tetel-egy.proofs.biz-ketto'))
@@ -375,7 +375,7 @@ test('two parents may each own a remark, as long as they are different remarks',
     ...hu,
     name: 'rem-ketto',
     body: [narrative('Megjegyzés.')],
-    references: {},
+    references: [],
   })
   const g = build(data)
   assert.deepEqual(

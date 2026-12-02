@@ -2,15 +2,24 @@ import 'server-only'
 import fs from 'fs'
 import path from 'path'
 import yaml from 'js-yaml'
-import { DEFAULT_LOCALE } from '@/lib/i18n/config'
+import { DEFAULT_LOCALE, LOCALES } from '@/lib/i18n/config'
+import { labelCases, labelVariants } from '@/lib/i18n/labels'
+import {
+  fileReferenceTexts,
+  readDisplayTemplateCollection,
+  readReferences as readReferenceList,
+  readRuleset,
+  rulesetFileName,
+  type ReferenceFileKind,
+  type Ruleset,
+} from '@youproof.org/display-templates'
 import type {
   RefTarget,
   ContentBlock,
-  RefMap,
+  RefList,
   TermMap,
   ThumbnailImage,
   MetaInfo,
-  EntityLabels,
   DefinitionNode,
   TheoremNode,
   ProofNode,
@@ -19,8 +28,11 @@ import type {
   PartNode,
   ChapterNode,
   SectionNode,
+  DisplayTemplateCollection,
+  DisplayTemplateCollections,
+  RulesetCollections,
 } from './types'
-import { isExternalTarget, parseFqn } from './fqn'
+import { parseRefTarget, readTermMap } from '@youproof.org/content-model'
 
 // ---------------------------------------------------------------------------
 // Content directory
@@ -93,9 +105,9 @@ function normalizeBlock(raw: Record<string, unknown>): ContentBlock {
   if (out.type === 'details' && Array.isArray(out.blocks)) {
     out.blocks = toBlocks(out.blocks)
   }
-  // `embed` and `recall` carry a target in the same form as a reference, always
-  // pointing at a knowledge-base entity.
-  if (out.type === 'embed' || out.type === 'recall') {
+  // `embed` carries a target in the same form as a reference, always pointing at a
+  // knowledge-base entity.
+  if (out.type === 'embed') {
     const target = toRefTarget(out.target, `${out.type} block target`)
     if (target.type === 'external') {
       formatError(`${out.type} block target must be a knowledge-base entity, not a URL.`)
@@ -110,14 +122,6 @@ function toBlocks(raw: unknown): ContentBlock[] {
   return (raw as Record<string, unknown>[]).map(normalizeBlock)
 }
 
-/**
- * Parse a `references` map: every `target` is a string, either a fully qualified
- * name or an external URL (see fqn.ts for the scheme test that tells them apart).
- *
- * The ref key is in the message because that is what the author sees at the
- * citation site (`[ref-key]`); the file comes from `inFile`, which wraps the whole
- * load, so neither has to be threaded through every helper.
- */
 export class ContentFormatError extends Error {
   constructor(message: string) {
     super(message)
@@ -137,46 +141,35 @@ function formatError(message: string): never {
   throw new ContentFormatError(message)
 }
 
-function toRefMap(raw: unknown): RefMap {
-  if (!raw || typeof raw !== 'object') return {}
-  const out: RefMap = {}
-  for (const [refKey, value] of Object.entries(raw as Record<string, unknown>)) {
-    const entry = value as { display?: string; target?: unknown }
-    out[refKey] = {
-      display: typeof entry.display === 'string' ? entry.display : '',
-      target: toRefTarget(entry.target, `reference '${refKey}'`),
-    }
-  }
-  return out
-}
-
 /**
  * Exported for tests, which build a raw graph directly and so would otherwise have
  * to hand-write parsed targets — and would then be asserting against their own
  * idea of the shape rather than the parser's.
  */
 export function toRefTarget(raw: unknown, where: string): RefTarget {
-  if (typeof raw !== 'string') {
-    formatError(
-      `${where}: 'target' must be a string — either a fully qualified name ` +
-        `(e.g. definitions.gyuru.terms.integer-number) or a URL.`,
-    )
-  }
-  const target = raw.trim()
-  if (isExternalTarget(target)) return { type: 'external', url: target }
-  let parsed
   try {
-    parsed = parseFqn(target, where)
+    return parseRefTarget(raw, where)
   } catch (err) {
     formatError(err instanceof Error ? err.message : String(err))
   }
-  return {
-    type: parsed.kind,
-    name: parsed.name,
-    fqn: parsed.fqn,
-    parentFqn: parsed.parentFqn,
-    parentKind: parsed.parentKind,
-  }
+}
+
+// ---------------------------------------------------------------------------
+// References list
+// ---------------------------------------------------------------------------
+
+/**
+ * Read a file's `references` list and check it against the file's text and the
+ * display template collection of its locale, failing on every problem at once.
+ */
+function readReferences(raw: Record<string, unknown>, kind: ReferenceFileKind, templates: DisplayTemplateCollections): RefList {
+  const { references, errors } = readReferenceList(raw.references, {
+    locale: readLocale(raw),
+    templates,
+    texts: fileReferenceTexts(raw, kind),
+  })
+  if (errors.length > 0) formatError(errors.join('\n  '))
+  return references.map((item) => ({ ...item!, segments: [] }))
 }
 
 /**
@@ -201,9 +194,12 @@ function inFile<T>(filePath: string, load: () => T): T {
   }
 }
 
-function toTermMap(raw: unknown): TermMap | undefined {
-  if (!raw || typeof raw !== 'object') return undefined
-  return raw as TermMap
+function toTermMap(raw: Record<string, unknown>): TermMap | undefined {
+  if (raw.terms === undefined || raw.terms === null) return undefined
+  const locale = readLocale(raw)
+  const { terms, errors } = readTermMap(raw.terms, { locale, cases: labelCases(locale) })
+  if (errors.length > 0) formatError(errors.join('\n  '))
+  return terms
 }
 
 function toStringArray(raw: unknown): string[] {
@@ -215,6 +211,32 @@ function toStringArray(raw: unknown): string[] {
 // the migration; `slug` falls back to a lowercased `name` (its pre-split value).
 function readLocale(raw: Record<string, unknown>): string {
   return typeof raw.locale === 'string' && raw.locale.trim() !== '' ? raw.locale.trim() : DEFAULT_LOCALE
+}
+
+function readLabel(raw: Record<string, unknown>, type: string, locale: string): string | undefined {
+  if ('labels' in raw) {
+    formatError(`'labels' is no longer supported. Name a variant with 'label', or omit it for the ${type} default.`)
+  }
+  if (raw.label === undefined) return undefined
+  const variants = labelVariants(locale, type)
+  if (typeof raw.label !== 'string' || !variants.includes(raw.label)) {
+    formatError(`label '${String(raw.label)}' is not a ${type} label in '${locale}'. Known: ${variants.join(', ')}`)
+  }
+  return raw.label
+}
+
+function readClaimLabel(raw: Record<string, unknown>, locale: string): string | undefined {
+  const declared = raw['claim-label']
+  if (declared === undefined) return undefined
+  const variants = labelVariants(locale, 'claim')
+  if (typeof declared !== 'string' || !variants.includes(declared)) {
+    formatError(`claim-label '${String(declared)}' is not a claim label in '${locale}'. Known: ${variants.join(', ')}`)
+  }
+  return declared
+}
+
+function rejectClaimLabel(raw: Record<string, unknown>): void {
+  if ('claim-label' in raw) formatError(`'claim-label' does not apply to a proof, which holds no claims.`)
 }
 
 function readSlug(raw: Record<string, unknown>, name: string): string {
@@ -302,7 +324,13 @@ export interface RawRemark {
   node: Omit<RemarkNode, 'attachedTo'>
 }
 
-export function loadDefinition(filePath: string, namespace: string): RawDefinition {
+/** A knowledge-base entity's body, and the references its body cites. */
+function bodyWithReferences(raw: Record<string, unknown>, templates: DisplayTemplateCollections): { body: ContentBlock[]; references: RefList } {
+  const body = toBlocks(raw.body)
+  return { body, references: readReferences(raw, 'entity', templates) }
+}
+
+export function loadDefinition(filePath: string, namespace: string, templates: DisplayTemplateCollections): RawDefinition {
   return inFile(filePath, () => {
     const raw = readYaml(filePath)
     return {
@@ -315,17 +343,17 @@ export function loadDefinition(filePath: string, namespace: string): RawDefiniti
         locale: readLocale(raw),
         namespace,
         title: raw.title as string | undefined,
-        labels: raw.labels as EntityLabels | undefined,
-        terms: toTermMap(raw.terms),
-        references: toRefMap(raw.references),
-        body: toBlocks(raw.body),
+        label: readLabel(raw, 'definition', readLocale(raw)),
+        claimLabel: readClaimLabel(raw, readLocale(raw)),
+        terms: toTermMap(raw),
+        ...bodyWithReferences(raw, templates),
       },
       rawRemarks: toStringArray(raw.remarks),
     }
   })
 }
 
-export function loadTheorem(filePath: string, namespace: string): RawTheorem {
+export function loadTheorem(filePath: string, namespace: string, templates: DisplayTemplateCollections): RawTheorem {
   return inFile(filePath, () => {
     const raw = readYaml(filePath)
     return {
@@ -338,10 +366,10 @@ export function loadTheorem(filePath: string, namespace: string): RawTheorem {
         locale: readLocale(raw),
         namespace,
         title: raw.title as string | undefined,
-        labels: raw.labels as EntityLabels | undefined,
-        terms: toTermMap(raw.terms),
-        references: toRefMap(raw.references),
-        body: toBlocks(raw.body),
+        label: readLabel(raw, 'theorem', readLocale(raw)),
+        claimLabel: readClaimLabel(raw, readLocale(raw)),
+        terms: toTermMap(raw),
+        ...bodyWithReferences(raw, templates),
       },
       rawProofs: toStringArray(raw.proofs),
       rawRemarks: toStringArray(raw.remarks),
@@ -349,9 +377,10 @@ export function loadTheorem(filePath: string, namespace: string): RawTheorem {
   })
 }
 
-export function loadProof(filePath: string, namespace: string): RawProof {
+export function loadProof(filePath: string, namespace: string, templates: DisplayTemplateCollections): RawProof {
   return inFile(filePath, () => {
     const raw = readYaml(filePath)
+    rejectClaimLabel(raw)
     return {
       node: {
         type: 'proof',
@@ -359,17 +388,16 @@ export function loadProof(filePath: string, namespace: string): RawProof {
         locale: readLocale(raw),
         namespace,
         title: raw.title as string | undefined,
-        labels: raw.labels as EntityLabels | undefined,
-        terms: toTermMap(raw.terms),
-        references: toRefMap(raw.references),
-        body: toBlocks(raw.body),
+        label: readLabel(raw, 'proof', readLocale(raw)),
+        terms: toTermMap(raw),
+        ...bodyWithReferences(raw, templates),
       },
       rawRemarks: toStringArray(raw.remarks),
     }
   })
 }
 
-export function loadRemark(filePath: string, namespace: string): RawRemark {
+export function loadRemark(filePath: string, namespace: string, templates: DisplayTemplateCollections): RawRemark {
   return inFile(filePath, () => {
     const raw = readYaml(filePath)
     return {
@@ -379,10 +407,10 @@ export function loadRemark(filePath: string, namespace: string): RawRemark {
         locale: readLocale(raw),
         namespace,
         title: raw.title as string | undefined,
-        labels: raw.labels as EntityLabels | undefined,
-        terms: toTermMap(raw.terms),
-        references: toRefMap(raw.references),
-        body: toBlocks(raw.body),
+        label: readLabel(raw, 'remark', readLocale(raw)),
+        claimLabel: readClaimLabel(raw, readLocale(raw)),
+        terms: toTermMap(raw),
+        ...bodyWithReferences(raw, templates),
       },
     }
   })
@@ -394,19 +422,22 @@ export function loadRemark(filePath: string, namespace: string): RawRemark {
 
 export function loadSection(
   filePath: string,
+  templates: DisplayTemplateCollections,
   figureUrlPrefix: string,
   figuresDir?: string
-): { name: string; slug: string; locale: string; title: string; body: ContentBlock[]; references: RefMap } {
+): { name: string; slug: string; locale: string; title: string; body: ContentBlock[]; references: RefList } {
   return inFile(filePath, () => {
     const raw = readYaml(filePath)
     const name = raw.name as string
+    const locale = readLocale(raw)
+    const body = resolveBlocksFigures(toBlocks(raw.body), figureUrlPrefix, figuresDir)
     return {
       name,
       slug: readSlug(raw, name),
-      locale: readLocale(raw),
+      locale,
       title: raw.title as string,
-      body: resolveBlocksFigures(toBlocks(raw.body), figureUrlPrefix, figuresDir),
-      references: toRefMap(raw.references),
+      body,
+      references: readReferences(raw, 'section', templates),
     }
   })
 }
@@ -478,31 +509,34 @@ export interface RawChapter {
   prerequisiteWarning?: ContentBlock[]
   prologue: ContentBlock[]
   epilogue: ContentBlock[]
-  references: RefMap
+  references: RefList
   thumbnail?: ThumbnailImage
   meta?: MetaInfo
 }
 
-export function loadChapter(filePath: string): RawChapter {
+export function loadChapter(filePath: string, templates: DisplayTemplateCollections): RawChapter {
   return inFile(filePath, () => {
     const raw = readYaml(filePath)
     const name = raw.name as string
+    const locale = readLocale(raw)
+    const abstract = toBlocks(raw.abstract)
+    const prerequisiteWarning = raw['prerequisite-warning'] ? toBlocks(raw['prerequisite-warning']) : undefined
+    const prologue = toBlocks(raw.prologue)
+    const epilogue = toBlocks(raw.epilogue)
     return {
       name,
       slug: readSlug(raw, name),
-      locale: readLocale(raw),
+      locale,
       title: raw.title as string,
       publishedAt: toPublishedAt(raw['published-at'], filePath),
       legacyPath: typeof raw['legacy-path'] === 'string' ? (raw['legacy-path'] as string) : undefined,
       excerpt: typeof raw.excerpt === 'string' ? (raw.excerpt as string) : undefined,
       sectionNames: toStringArray(raw.sections),
-      abstract: toBlocks(raw.abstract),
-      prerequisiteWarning: raw['prerequisite-warning']
-        ? toBlocks(raw['prerequisite-warning'])
-        : undefined,
-      prologue: toBlocks(raw.prologue),
-      epilogue: toBlocks(raw.epilogue),
-      references: toRefMap(raw.references),
+      abstract,
+      prerequisiteWarning,
+      prologue,
+      epilogue,
+      references: readReferences(raw, 'chapter', templates),
       thumbnail: toThumbnail(raw.thumbnail),
       meta: toMeta(raw.meta),
     }
@@ -601,31 +635,107 @@ export interface RawStandalone {
   epilogue: ContentBlock[]
   thumbnail?: ThumbnailImage
   meta?: MetaInfo
-  references: RefMap
+  references: RefList
 }
 
 // Structure mirrors a chapter (minus book relationship / prerequisite-warning),
 // `references` included — which target types a standalone item may actually point
 // at is enforced later, by validateReferences in graph.ts.
-export function loadStandalone(filePath: string): RawStandalone {
+export function loadStandalone(filePath: string, templates: DisplayTemplateCollections): RawStandalone {
   return inFile(filePath, () => {
     const raw = readYaml(filePath)
     const name = raw.name as string
+    const locale = readLocale(raw)
+    const abstract = toBlocks(raw.abstract)
+    const prologue = toBlocks(raw.prologue)
+    const epilogue = toBlocks(raw.epilogue)
     return {
       name,
       slug: readSlug(raw, name),
-      locale: readLocale(raw),
+      locale,
       title: raw.title as string,
       publishedAt: toPublishedAt(raw['published-at'], filePath),
       legacyPath: typeof raw['legacy-path'] === 'string' ? (raw['legacy-path'] as string) : undefined,
       excerpt: typeof raw.excerpt === 'string' ? (raw.excerpt as string) : undefined,
       sectionNames: toStringArray(raw.sections),
-      abstract: toBlocks(raw.abstract),
-      prologue: toBlocks(raw.prologue),
-      epilogue: toBlocks(raw.epilogue),
+      abstract,
+      prologue,
+      epilogue,
       thumbnail: toThumbnail(raw.thumbnail),
       meta: toMeta(raw.meta),
-      references: toRefMap(raw.references),
+      references: readReferences(raw, 'standalone', templates),
     }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Display template collection
+// ---------------------------------------------------------------------------
+
+export function displayTemplatesPath(contentDir: string, locale: string): string {
+  return path.join(contentDir, 'display-templates', `display-templates.${locale}.yaml`)
+}
+
+/** Every configured locale's collection. A locale without a file has no templates. */
+export function loadDisplayTemplateCollections(contentDir: string): Record<string, DisplayTemplateCollection> {
+  const collections: Record<string, DisplayTemplateCollection> = {}
+  for (const locale of LOCALES) {
+    const file = displayTemplatesPath(contentDir, locale)
+    collections[locale] = fs.existsSync(file) ? loadDisplayTemplates(file) : {}
+  }
+  return collections
+}
+
+const LOCALE_CASES = Object.fromEntries(LOCALES.map((locale) => [locale, labelCases(locale)]))
+
+/** Reads one locale's collection and reports every invalid template in it at once. */
+export function loadDisplayTemplates(filePath: string): DisplayTemplateCollection {
+  return inFile(filePath, () => {
+    const raw = yaml.load(fs.readFileSync(filePath, 'utf-8'))
+    const { collection, errors } = readDisplayTemplateCollection(raw, { cases: LOCALE_CASES })
+    if (errors.length > 0) formatError(errors.join('\n  '))
+    return collection
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Rulesets
+// ---------------------------------------------------------------------------
+
+export function rulesetsDir(contentDir: string): string {
+  return path.join(contentDir, 'rulesets')
+}
+
+/**
+ * Every ruleset in `content/rulesets`, by locale and then name, from files named
+ * `{ruleset-name}.{locale}.yaml`. A missing folder holds none, and any other file
+ * in it fails the load.
+ */
+export function loadRulesetCollections(contentDir: string): RulesetCollections {
+  const collections: RulesetCollections = Object.fromEntries(LOCALES.map((locale) => [locale, {}]))
+  const dir = rulesetsDir(contentDir)
+  if (!fs.existsSync(dir)) return collections
+  const entries = fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => !entry.name.startsWith('.'))
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const file = path.join(dir, entry.name)
+    const ruleset = loadRuleset(file)
+    collections[ruleset.locale] = { ...collections[ruleset.locale], [ruleset.name]: ruleset }
+  }
+  return collections
+}
+
+/** Reads one ruleset file, its name and locale taken from the file name, and reports every invalid rule in it at once. */
+export function loadRuleset(filePath: string): Ruleset {
+  return inFile(filePath, () => {
+    const named = rulesetFileName(path.basename(filePath))
+    if (!named || !fs.statSync(filePath).isFile()) {
+      formatError('a ruleset file is named {ruleset-name}.{locale}.yaml, with a kebab-case ruleset name')
+    }
+    if (!(LOCALES as readonly string[]).includes(named.locale)) {
+      formatError(`'${named.locale}' is not a configured locale. Configured: ${LOCALES.join(', ')}`)
+    }
+    const { ruleset, errors } = readRuleset(yaml.load(fs.readFileSync(filePath, 'utf-8')), named.name, named.locale)
+    if (!ruleset) formatError(errors.join('\n  '))
+    return ruleset
   })
 }

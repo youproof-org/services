@@ -14,7 +14,7 @@ const { glossaryRows } = rowsModule.default ?? rowsModule
 const { compareHu } = collateModule.default ?? collateModule
 const { buildGraphFromRaw } = graphModule.default ?? graphModule
 
-import { raw, narrative } from './support/raw-graph.mjs'
+import { raw, narrative, oneWordTerm } from './support/raw-graph.mjs'
 
 /** A glossary entry the way `buildGlossary` emits one. */
 const entry = (canonical, { synonyms = [], owner = 'def-egy', ownerTitle = 'Első definíció', termKey = canonical, href } = {}) => ({
@@ -130,10 +130,13 @@ test('the projection runs on the graph\'s own glossary entries', () => {
       'first-term': {
         slug: 'elso-fogalom',
         display: '[első]',
-        canonical: 'első fogalom',
-        synonyms: ['zárófogalom'],
+        default: 'elso-fogalom',
+        variants: {
+          'elso-fogalom': { canonical: 'első fogalom' },
+          zarofogalom: { canonical: 'zárófogalom', synonym: true },
+        },
       },
-      'second-term': { slug: 'masodik-fogalom', display: '[második]', canonical: 'második fogalom' },
+      'second-term': oneWordTerm('[második]', 'második fogalom', 'masodik-fogalom', { slug: 'masodik-fogalom' }),
     },
   })
   data.definitions[0].body = [narrative('Törzs [[first-term]] és [[second-term]].')]

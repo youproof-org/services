@@ -232,10 +232,11 @@ list.
 ### Knowledge-base pages, and which entities get one
 
 Every knowledge-base entity is *also* rendered inline inside a chapter, via
-`embed`/`recall` blocks, so it has two addresses: the in-chapter anchor and its own
+`embed` blocks, so it has two addresses: the in-chapter anchor and its own
 page. Which one a cross-reference resolves to depends on the **rendering context**,
-not on the target, and both are resolved at build time (`RefEntry.href` /
-`RefEntry.kbHref`).
+not on the target, and both are resolved at build time: every link of a resolved
+reference carries an `href` and a `kbHref` (`RefLinkSegment` in
+`lib/content/types.ts`, see [References](#references)).
 
 An entity gets a page of its own under two conditions, and `kbPageExists` in
 `lib/content/graph.ts` is the one place they live — `generateStaticParams`, the two
@@ -380,8 +381,323 @@ The anchor builders live in `lib/content/urls.ts` and the localized segments in
 `lib/i18n/locales.json` — the same dictionary the URL segments come from, so an
 anchor segment and a URL segment for the same concept cannot drift apart. The
 cross-reference targets in the content YAML use the identical path shape with
-canonical English segments and `name` keys instead; the content repo's
-`docs/content-model.md` specifies that grammar for authors.
+canonical English segments and `name` keys instead. `parseFqn` in
+`packages/content-model` parses them, and the content repo's `docs/content-model.md`
+specifies that grammar for authors.
+
+<a id="references"></a>
+## References
+
+A cross-reference in the prose is an item of its file's `references` list, and the
+text cites the item by its zero-based index: `[0]`, `[1]` and so on. Chapters, their
+sections, knowledge-base entities, standalone items and their sections can each carry
+a list. `readReferences` in `packages/display-templates` reads the parsed list and
+checks it against the file's text, and the loader (`lib/content/loader.ts`) fails the
+build on the problems it reports.
+
+```yaml
+references:
+  - { display: the-index-label, target: definitions.peano-axiomarendszer }
+  - { text: "a [kis Fermat-tétel]", target: theorems.kis-fermat-tetel }
+  - display: the-chapters
+    targets:
+      - books.alice-es-bob.chapters.alice-es-bob-rendet-tesz
+      - books.alice-es-bob.chapters.alice-es-bob-eladosodik
+```
+
+An item has `target` or `targets`, never both. `target` is the short form of a list of
+one, and the loaded `RefEntry.targets` is always a list. It also has exactly one of:
+
+- `display`, the name of a template in the display template collection of the file's
+  locale (below);
+- `text`, literal link text. `[...]` marks the link inside it, and text without
+  brackets is a link as a whole. A `text` item has one target, at most one link and no
+  `{...}` expression: an expression belongs in the collection. An external URL target
+  always takes `text`, since no template accepts one.
+
+A `display` item whose target is a term may also name `variant`, the term's word it
+renders (see [Terms](#terms)). Without it the item renders the term's default variant.
+
+Each item is used exactly once, and the list is in the order the text first uses its
+items, so `[i]` is the i-th reference a reader meets. The reader reads the tokens from
+the text fields `InlineText` renders, in the order the site renders them
+(`REFERENCE_TEXT_FIELDS` and `referenceTexts`), at the top level and inside bold. The
+token grammar is `inline-tokens.ts` in the same package, shared by `InlineText`,
+`kb-excerpt.ts` and the reader. The two website readers decode the HTML entities of
+a text with `decodeInlineEntities` from the same module before they read its tokens. It matches math first, so `$[0]_3$` is a formula and not a reference, and the
+content of a formula block and the rows of a typewriter block are never read for
+tokens.
+
+The build fails, naming the file and every problem in it at once, on:
+
+- a `references` dictionary keyed by name, the format the list replaced, and a `[name]`
+  token in the text, which cited an entry of that dictionary;
+- an unknown key in an item, or an item with both or neither of `display` and `text`,
+  or of `target` and `targets`;
+- a `display` that is not a template of the file's locale, a target type the template
+  doesn't accept, or a number of targets the template doesn't take;
+- the same target twice in one item;
+- a `variant` on a `text` item or on an item with a target that isn't a term, and a
+  `variant` that is empty or not text;
+- a `[i]` with no item, an item the text never uses or uses more than once, and a list
+  out of order.
+
+A `variant` the target term doesn't have is caught when the reference resolves, since
+that is when the term is known (see below).
+
+### Terms
+
+A definition, theorem, proof or remark lists the terms it introduces in its `terms`
+map. A term declares its words as **variants**, each in the shape of a label variant: a
+`canonical` word and its `cases`.
+
+```yaml
+terms:
+  congruence-of-integers:
+    slug: egesz-szamok-kozotti-kongruencia
+    display: kongruens
+    default: egesz-szamok-kozotti-kongruencia
+    variants:
+      egesz-szamok-kozotti-kongruencia:
+        canonical: egész számok közötti kongruencia
+      kongruencia:
+        canonical: kongruencia
+        synonym: true
+        cases:
+          acc: { base: kongruenciá, suffix: t }
+          ins: { base: kongruenciá, suffix: val }
+```
+
+- `slug` is the term's localized anchor segment, and `display` is the text shown where
+  the prose writes `[[congruence-of-integers]]`.
+- `default` names the variant that is the term's canonical form, and a reference
+  without `variant` renders it.
+- A variant without `synonym: true` is a word the text uses for the term that the
+  glossary doesn't list, such as a short name or a derived word.
+- `cases` is sparse: a variant defines only the case keys its references use, and may
+  define none. `base` goes inside the link and `suffix` after it.
+
+`readTermMap` in `packages/content-model/src/terms.ts` reads the map, and
+`toTermMap` in `lib/content/loader.ts` fails the build on every problem it reports. It
+derives the term's `canonical`, the default variant's word, and its `synonyms`, the
+words of the variants marked `synonym: true` in file order. The glossary, the
+knowledge-base term panel and the `DefinedTerm` in the structured data read those two
+fields. The reader rejects a term with `canonical` or `synonyms` of its own, the shape
+before variants, and its message names the content repo's
+`scripts/migrate-term-forms.mjs`. It also rejects a term without `default` or
+`variants`, a `default` that isn't one of the variants, a variant key that isn't
+kebab-case, a variant without a `canonical` word, two variants with the same
+`canonical` word, a case key the file's locale doesn't declare in the label registry,
+and a case without `base`.
+
+### Display templates
+
+The templates live in the content repo, one collection per locale at
+`content/display-templates/display-templates.<locale>.yaml`. A new template is a
+content change and needs no services release. `loadDisplayTemplateCollections` in
+`lib/content/loader.ts` reads the collection of every configured locale into the raw
+graph with `readDisplayTemplateCollection` from the engine package, which checks every
+template as it reads it, so an invalid template fails the build even when nothing uses
+it. A locale without a file has no templates.
+
+```yaml
+the-index-label:
+  targets: [definition, theorem]
+  template: "{the(target.index)} [{target.index} {capital(target.label.canonical)}]"
+
+the-chapters:
+  targets: [chapter]
+  list:
+    count: { min: 2 }
+    item:
+      first: "{the(target.index)} [{target.index}]"
+      middle: "[{target.index}]"
+      last: "{the(target.index)} [{target.index} fejezet]"
+      separator: ", "
+      last-separator: " és "
+```
+
+A template name is kebab-case. `targets` lists the target types the template accepts,
+which can be any internal kind except `part`. A template has exactly one of `template`,
+for a reference with one target, and `list`, for one or more. A `list` template may not
+accept `term`, so a reference to a term always has one target, and a chain of terms in
+the prose is one reference per term.
+
+A template is text with `{...}` expressions and at most one `[...]`, the link. An
+expression reads a field of the target's context, such as `target.index`,
+`target.label` or a claim's or term's `target.parent`, or calls a builtin: `the`, `capital`,
+`base`, `suffix` or `inflect`. `buildContext` in the engine builds the context of each
+target type, and `TEMPLATE_CONTEXT_SHAPES` beside it
+says which fields each type has, so the load-time check rejects a field the accepted
+types don't have, an unknown builtin, a wrong number of arguments, a case key no locale
+declares in the label registry `lib/i18n/labels.json`, and more than one link. A text
+with no `{...}` is a valid template, for a phrase that repeats.
+
+A label has the same shape wherever it appears: `base`, `suffix` and `inflect` take
+it, and `.canonical` reads its word. The registry holds the words of each label type:
+the knowledge-base entity types and `claim` (`LABEL_TYPES` in
+`packages/content-model/src/labels.ts`). An entity's `target.label` is its type's word,
+in the variant its `label` field names or the type's default. A claim's `target.label`
+is its owner's claim noun: the `claim` variant the owning definition, theorem or remark
+names in `claim-label`, or the type's default, `statement` (`állítás`) in Hungarian.
+The loader rejects a `claim-label` on a proof and one that isn't a `claim` variant of
+the entity's locale (`readClaimLabel` in `lib/content/loader.ts`). The knowledge-base
+claim panel is titled with the same noun after the claim's number (`kbClaimTitle` in
+`lib/content/graph.ts`). A term's `target.label` is the variant the reference names in
+`variant`, or the term's default, and its `target.parent` is the owning entity's index
+and label. So the same templates inflect a term's word as an entity's:
+
+```yaml
+term-label-acc:
+  targets: [term]
+  template: "[{base('acc', target.label)}]{suffix('acc', target.label)}"
+```
+
+The `cases` of each locale in the registry is the vocabulary of case keys: the keys a
+template may name and a variant may define. No variant has to define them all. A label
+variant in the registry or a term variant defines the cases its references use, and the
+reader of each rejects a key its locale doesn't declare and a case without `base`.
+What a variant lacks is found per reference: a reference whose template reads a case
+its target's label doesn't define fails when it resolves (below). So the registry no
+longer proves at load that every template works on every target. A template and a
+target nobody has combined yet are tested when a reference combines them.
+`templateLabelCases` in `packages/display-templates/src/check.ts` lists the case keys
+a template reads from `target.label` and `target.parent.label`, for a check that
+needs them without resolving a reference.
+
+`the` gives the definite article for the text it is passed, from the
+`definite-articles` ruleset of the template's locale. A ruleset is a named, ordered
+list of rules for one locale, in the content repo at
+`content/rulesets/{ruleset-name}.{locale}.yaml`, so the Hungarian articles are in
+`content/rulesets/definite-articles.hu.yaml`:
+
+```yaml
+- { if: regex, params: ['^(1|1\d{3}|5\d*)(?!\d)'], then: az }
+- { if: regex, params: ['^\d'], then: a }
+- { if: starts-with, params: [a, á, e, é, i, í, o, ó, ö, ő, u, ú, ü, ű], then: az }
+- { if: regex, params: ['^\p{L}'], then: a }
+```
+
+The first rule whose condition matches the string gives the result. A rule has `if`
+and `then`, and `params` when the condition takes any. `starts-with` takes one or more
+prefixes, `regex` takes one pattern, and both ignore case; a pattern is read as
+Unicode. `always` takes no `params`, matches every string and must be the last rule.
+A string no rule matches fails the build with the string, the ruleset and the template
+named, so a ruleset without an `always` rule, like the Hungarian one, rules on every
+string it is given. `the` never reads a label: a template passes it the text it
+renders, such as `target.index` or a word from `target.label`, so the article follows
+the actual word. The number rules are data too, and apply to Hungarian only.
+
+`loadRulesetCollections` in `lib/content/loader.ts` reads every file in
+`content/rulesets` into the raw graph, by locale and name, with `readRuleset` from
+`packages/display-templates/src/rulesets.ts`. A missing folder holds no rulesets. The
+build fails on a file whose name isn't `{ruleset-name}.{locale}.yaml` with a kebab-case
+name and a configured locale, a file that isn't a non-empty list of rules, an unknown
+key in a rule, a rule without `if` or `then`, an unknown condition, `params` that don't
+fit the condition, a pattern that doesn't compile and a rule after an `always` rule.
+Before any reference resolves, `checkCollectionRulesets` fails the build on a template
+that calls `the` in a locale with no `definite-articles` ruleset. The engine takes the
+rulesets from its caller, as it takes the collection and the registry:
+`resolveReference` and `resolveTemplate` receive the locale's rulesets in their
+options.
+
+A `list` renders several targets with one template:
+
+- `count` is an exact number or a range with `min` and `max`. `min` defaults to 1, a
+  range without `max` is open, and `min` must be smaller than `max`.
+- `item` holds the positional forms. `first` is required, `middle` defaults to `first`,
+  and `last` to `middle`. `only` is the form of a lone item and has no default; it is
+  required when `count` allows one target or the template groups. `separator` goes
+  between items and `last-separator`, which defaults to `separator`, before the last
+  one. Each form is resolved against its own target, so `the` picks the article per
+  item and each `[...]` links to that item's target.
+- `before` and `after` are text around the whole list. They and the separators can hold
+  neither an expression nor a link.
+- The targets are sorted by their position in the content (`buildContentPositions` in
+  `packages/content-model`, the site's reading order) unless the template sets
+  `order: authored`.
+- `group-by` splits the sorted targets into groups that share a `label` (the entity
+  type and label variant, for definitions, theorems, proofs and remarks), a `parent`
+  (the owning entity, for claims) or a `type`. The groups come in the order of their
+  first member, the item forms and separators apply within each group, and `group`
+  gives the `separator` and `last-separator` between groups. `group` is required with
+  `group-by` and not allowed without it.
+
+For chapters 13 and 14, `the-chapters` above renders `a [13.] és a [14. fejezet]`.
+
+`resolveDisplayTemplates` in `lib/content/graph.ts` resolves every item to
+`RefEntry.segments` with `resolveReference` from the engine: plain text and link
+segments in reading order, each link with its target. `resolveRefHrefs` then gives
+each link its `href` and `kbHref`. A `text` item resolves through its brackets, a
+`display` item through its template. `resolveReference` returns the reason an item
+can't render, and the website fails the build with it, naming the item's index and
+its file's node. That covers a target that doesn't render exactly one link, a
+`variant` the target term doesn't have, a string the `definite-articles` ruleset has no
+rule for, and a missing case. The message for a missing case says which of two things
+went wrong: the target's locale doesn't declare the key, or the label the template read
+doesn't define it. Then it names the term and its variant, or the entity or claim label
+variant and the locale, and the target that renders it. The build stops before any page
+renders, so a missing form can't reach the site as a wrong word. `InlineText`
+upper-cases the first visible character of a reference at the start of a sentence,
+in whichever segment holds it. A reference starts a sentence when the text before it,
+within the same run of plain or bold text and with trailing whitespace dropped, ends
+in `.`, `!` or `?`, or when that text is empty and the run itself starts a sentence:
+the whole text does, and a bold run does when the same rule says so for the run's own
+position. So `Ha $n$ ***[0]...***` keeps the reference lower case, and `Vége. **[0]**`
+capitalizes it. The rule is `atSentenceStart` in `inline-tokens.ts`, and
+`placedInlineTokens` there reads a text's tokens with it, which `InlineText` renders
+from, passing a bold run's own sentence start to its inner text. `renderedReferences`
+walks the same way into bold and lists each reference and `[*]` with its sentence
+start, for a reader that needs the placements without rendering, such as the editor.
+`InlineText` reads the text after `decodeInlineEntities` from the same module has
+replaced its HTML entities, and a caller of `renderedReferences` decodes it the same
+way. The same rule capitalizes a figure's `[*]`.
+
+Every target of an item is an incoming reference of its own. The backlink index counts
+one citation per target per item, so a count is the number of times the source cites
+the target. The outgoing reference panels, the knowledge-base links (`kbRefs` swaps
+each link's `href` for its `kbHref`) and the structured data citations all walk the
+link segments, one per target.
+
+The engine itself is the workspace package `@youproof.org/display-templates`
+(`packages/display-templates`): the expression language and its builtins, the template
+checks, list resolution, the segment helpers, the collection reader with the defaults
+it fills in, the `references` list reader, the ruleset reader and its application,
+the inline token grammar with its entity decoding and sentence-start rule, the context of
+each target type, the group keys and the resolution of a reference to segments. Its
+one dependency is the sibling package `@youproof.org/content-model`
+(`packages/content-model`), which holds the fully qualified name grammar, the parsed
+reference target, the label registry check and lookups, the `terms` map reader, the
+locale list reader,
+and the numbering and reading order: chapter and section numbers, where each entity is
+embedded and its chapter-scoped number (`buildEmbedding`), and the content positions.
+Neither has a third-party runtime dependency or reads a file: both take parsed data.
+The numbering and the contexts read a `ContentOutline`, plain data with the books,
+the knowledge-base entities and the standalone items (`outline.ts` in
+`packages/content-model` documents its shape). The website builds it from the graph
+with `contentOutline` in `lib/content/outline.ts`, and the editor can build it from
+the content it loads. The website consumes the packages from source, and they exist
+as packages so the editor can read and render references with the same code. Reading
+files, parsing the YAML, building the graph and reporting errors stay in the website. A figure's `self-reference.display` uses the same expression language
+with its own context and stays inline in the figure block.
+
+Content pull requests never build the site, so the content repo's
+`scripts/check-refs.mjs` runs the build's own reference and template checks from a third
+package, `@youproof.org/content-checker` (`packages/content-checker`). Its
+`build.mjs` bundles `src/index.ts`, the two packages above, the locale list from
+`lib/i18n/locales.json` and the locked js-yaml into one self-contained ES module,
+`packages/content-checker/content-checker.mjs`, which is committed. Regenerate it with
+`pnpm --filter @youproof.org/content-checker generate` after changing any of its
+sources; the same inputs give the same bytes. The website unit test job in
+`deploy-to-cloudflare.yml` regenerates it on pull requests and fails when the committed
+file differs. The file offers what the script needs: parsing YAML as the site does,
+reading and checking a template collection, reading and checking a file's `references`
+list with the item, token or key each problem is about, and the source offset of each
+`[i]` token the site reads. It also exports the readers of a `terms` map
+(`readTermMap`) and of a ruleset file (`readRuleset`, with `rulesetFileName` and
+`applyRuleset`), and `templateLabelCases`, the case keys a template reads from a label. `check-refs.mjs` loads it from a services checkout, and the
+content repo's `ref-check.yml` downloads it from `stable/staging`, so a change to these
+checks reaches content pull requests when it reaches `stable/staging`.
 
 ## Not-found & stub behavior
 
