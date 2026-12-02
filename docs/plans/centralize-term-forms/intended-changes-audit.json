@@ -1,0 +1,73 @@
+{
+ "fixes": [
+  {
+   "file": "books/alice-es-bob/06-csoportelmelet-es-alkalmazasai/26-alice-es-bob-atlepi-a-celvonalat/08-a-nemtanuk-szamanak-finomabb-becslese.yaml",
+   "reference": 14,
+   "written": "Miller-Rabin-nemtanúk fedőcsoportjaban",
+   "fix": "Miller-Rabin-nemtanúk fedőcsoportjában"
+  },
+  {
+   "file": "knowledge-base/absztrakt-algebra/csoportelmelet/proofs/maradekosztalygyuruk-additiv-csoportja-ciklikus-bizonyitas.yaml",
+   "reference": 2,
+   "written": "nullelemról",
+   "fix": "nullelemről"
+  }
+ ],
+ "headwords": [
+  {
+   "term": "definitions.gyuru-test.terms.ring-axioms",
+   "before": "gyűrűaxiómák",
+   "after": "gyűrűaxióma"
+  },
+  {
+   "term": "definitions.rendezett-gyuru.terms.ring-ordering-axioms",
+   "before": "rendezési axiómák",
+   "after": "rendezési axióma"
+  },
+  {
+   "term": "definitions.csoport.terms.group-axioms",
+   "before": "csoportaxiómák",
+   "after": "csoportaxióma"
+  },
+  {
+   "term": "definitions.halmazmuveletek.terms.disjoint-sets",
+   "before": "diszjunkt halmazok",
+   "after": "diszjunkt halmaz"
+  },
+  {
+   "term": "theorems.halmazmuveletek-tulajdonsagai.terms.de-morgan-laws",
+   "before": "de Morgan-azonosságok",
+   "after": "de Morgan-azonosság"
+  },
+  {
+   "term": "definitions.asszocialt.terms.associate",
+   "before": "asszociált elemek",
+   "after": "asszociált elem"
+  }
+ ],
+ "linkGrowths": [
+  {
+   "target": "definitions.gyuru-test.terms.ring-axioms",
+   "linkText": "[gyűrűaxióm]át",
+   "words": [
+    "gyűrűaxióma"
+   ],
+   "refs": 1
+  },
+  {
+   "target": "definitions.gyuru-test.terms.ring-axioms",
+   "linkText": "[gyűrűaxióm]a",
+   "words": [
+    "gyűrűaxióma"
+   ],
+   "refs": 1
+  }
+ ],
+ "quoteMoves": [
+  {
+   "term": "remarks.halmazelmeleti-alapfogalmak-megjegyzes.terms.law-of-excluded-middle",
+   "quote": "\"",
+   "article": "a"
+  }
+ ]
+}

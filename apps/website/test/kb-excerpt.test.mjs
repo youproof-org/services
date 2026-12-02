@@ -12,7 +12,8 @@ import * as graphModule from '../lib/content/graph.ts'
 const { kbExcerpt } = excerptModule.default ?? excerptModule
 const { buildGraphFromRaw } = graphModule.default ?? graphModule
 
-import { raw } from './support/raw-graph.mjs'
+import { linkSegments } from '@youproof.org/display-templates'
+import { oneWordTerm, raw, termMap } from './support/raw-graph.mjs'
 
 /** A node with just the fields the excerpt reads. */
 const node = (body, { references, terms } = {}) => ({
@@ -22,12 +23,18 @@ const node = (body, { references, terms } = {}) => ({
   locale: 'hu',
   namespace: '/proba',
   remarks: [],
-  references: references ?? {},
+  references: references ?? [],
   terms,
   body,
 })
 
 const narrative = (content) => ({ type: 'narrative', content })
+
+/** A references item as the graph leaves it, with its text resolved to segments. */
+const external = (text, url = 'x') => {
+  const target = { type: 'external', url }
+  return { text, targets: [target], segments: linkSegments(text, target) }
+}
 
 // ---------------------------------------------------------------------------
 
@@ -47,29 +54,64 @@ test('emphasis markers come out, the words stay', () => {
 
 test('a reference and a term become the words they display', () => {
   const excerpt = kbExcerpt(
-    node([narrative('Legyen $R$ egy [ring], amelyben van [[unit]].')], {
-      references: { ring: { display: 'gyűrű', target: { type: 'external', url: 'x' } } },
-      terms: { unit: { display: '[egység]', canonical: 'egység' } },
+    node([narrative('Legyen $R$ egy [0], amelyben van [[unit]].')], {
+      references: [external('gyűrű')],
+      terms: termMap({ unit: oneWordTerm('[egység]', 'egység', 'egyseg') }),
     }),
   )
   assert.equal(excerpt, 'Legyen R egy gyűrű, amelyben van egység.')
 })
 
+test('a reference that starts a sentence is capitalized, as the page shows it', () => {
+  const excerpt = kbExcerpt(
+    node([narrative('[0] definíciója szerint igaz. [1] is, és [2] is.')], {
+      references: [external('a 17.17. Definíció'), external('az egységelem'), external('a gyűrű')],
+    }),
+  )
+  assert.equal(excerpt, 'A 17.17. Definíció definíciója szerint igaz. Az egységelem is, és a gyűrű is.')
+})
+
+test('a reference after a bold run starts no sentence, and one opening a bold run that does is capitalized', () => {
+  const excerpt = kbExcerpt(
+    node([narrative('***Tétel:*** [0] teljesül. **[1] is** igaz.')], {
+      references: [external('a reláció'), external('az unió')],
+    }),
+  )
+  assert.equal(excerpt, 'Tétel: a reláció teljesül. Az unió is igaz.')
+})
+
 test('a display form is itself markup: its own math and emphasis are resolved too', () => {
   const excerpt = kbExcerpt(
-    node([narrative('Tekintsük a [mod] gyűrűt.')], {
-      references: {
-        mod: { display: 'modulo $m$ ***maradékok***', target: { type: 'external', url: 'x' } },
-      },
+    node([narrative('Tekintsük a [0] gyűrűt.')], {
+      references: [external('modulo $m$ ***maradékok***')],
     }),
   )
   assert.equal(excerpt, 'Tekintsük a modulo m maradékok gyűrűt.')
 })
 
+test('a multi-reference becomes the words of all its segments', () => {
+  const [a, b] = [{ type: 'external', url: 'a' }, { type: 'external', url: 'b' }]
+  const list = {
+    display: 'the-list',
+    targets: [a, b],
+    segments: [
+      { kind: 'text', text: 'az ' },
+      { kind: 'link', text: '1.', target: a },
+      { kind: 'text', text: ' és a ' },
+      { kind: 'link', text: '2. fejezet', target: b },
+      { kind: 'text', text: 'ben' },
+    ],
+  }
+  assert.equal(kbExcerpt(node([narrative('Lásd [0].')], { references: [list] })), 'Lásd az 1. és a 2. fejezetben.')
+})
+
 test('an unresolved reference or term is left as authored rather than dropped', () => {
-  // Nothing in the content model guarantees a ref map entry for every token, and a
-  // silently deleted word would be harder to notice than a visible one.
+  // The loader rejects a token with no item and a reference by name, but a node built
+  // any other way carries no such guarantee, and a silently deleted word would be
+  // harder to notice than a visible one.
+  assert.equal(kbExcerpt(node([narrative('Egy [3] token.')])), 'Egy [3] token.')
   assert.equal(kbExcerpt(node([narrative('Egy [nincs-ilyen] token.')])), 'Egy [nincs-ilyen] token.')
+  assert.equal(kbExcerpt(node([narrative('Egy [[nincs-ilyen]] fogalom.')])), 'Egy [[nincs-ilyen]] fogalom.')
 })
 
 test('math survives while it reads as text, and is dropped when it is TeX source', () => {
@@ -78,15 +120,15 @@ test('math survives while it reads as text, and is dropped when it is TeX source
 })
 
 test('a bracket inside math is part of the formula, not a reference', () => {
-  // The token order of InlineText: `$[a]_n$` matches as math, so `[a]` is never
-  // looked up in the ref map — which is what stops a residue class from being
-  // replaced by whatever a ref named "a" happens to display.
+  // The token order of InlineText: `$[0]_n$` matches as math, so `[0]` is never
+  // looked up in the references — which is what stops a residue class from being
+  // replaced by whatever the first reference happens to display.
   const excerpt = kbExcerpt(
-    node([narrative('Az $[a]_n$ maradékosztály.')], {
-      references: { a: { display: 'VALAMI MÁS', target: { type: 'external', url: 'x' } } },
+    node([narrative('Az $[0]_n$ maradékosztály, és a $[a]_n$ is.')], {
+      references: [external('VALAMI MÁS')],
     }),
   )
-  assert.equal(excerpt, 'Az [a]_n maradékosztály.')
+  assert.equal(excerpt, 'Az [0]_n maradékosztály, és a [a]_n is.')
 })
 
 test('HTML entities are resolved, and superscripts keep their text', () => {
@@ -113,6 +155,13 @@ test("a formula's content is never the excerpt, but its lead-out is", () => {
     kbExcerpt(node([{ type: 'formula', content: 'A\\sube B', leadOut: 'Azaz $A$ része $B$-nek.' }])),
     'Azaz A része B-nek.',
   )
+})
+
+test("a typewriter block's rows are never read as prose, only its lead-in", () => {
+  const rows = ['[0]_3 [1]_3', '[r] [x]']
+  const refs = { references: [external('HIBA', 'https://x')] }
+  assert.equal(kbExcerpt(node([{ type: 'typewriter', rows }], refs)), undefined)
+  assert.equal(kbExcerpt(node([{ type: 'typewriter', leadIn: 'A tábla:', rows }], refs)), 'A tábla:')
 })
 
 test('a list, a figure and a quote contribute their prose', () => {
