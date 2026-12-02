@@ -1,12 +1,19 @@
 import React from 'react'
+import {
+  capitalizeSegments,
+  decodeInlineEntities,
+  linkSegments,
+  placedInlineTokens,
+  segmentsText,
+  type DisplaySegment,
+} from '@youproof.org/display-templates'
 import { mathSource } from '@/lib/utils/math'
 import { termAnchorId } from '@/lib/content/urls'
-import { isPathTarget } from '@/lib/content/types'
-import type { RefMap, TermMap, AnchorParent } from '@/lib/content/types'
+import type { RefList, RefLinkSegment, RefTarget, TermMap, AnchorParent } from '@/lib/content/types'
 
 interface InlineTextProps {
   text: string
-  refs?: RefMap
+  refs?: RefList
   terms?: TermMap
   termParent?: AnchorParent
   selfRefDisplay?: string
@@ -17,13 +24,15 @@ interface InlineTextProps {
  *   ***text***  → bold italic
  *   **text**    → bold
  *   $...$       → KaTeX inline math
- *   [slug]      → reference label (resolved via refs)
+ *   [i]         → the i-th reference (resolved via refs)
  *   [*]         → self-reference (resolved via selfRefDisplay)
  *   &ndash;     → –
  *   ^text^      → superscript
  *
  * Bold and bold-italic content is parsed recursively, so math and other
- * inline markup inside them is rendered correctly.
+ * inline markup inside them is rendered correctly. A reference or `[*]` at the
+ * start of a sentence is capitalized: after `.`, `!` or `?`, or at the start of
+ * the text, or at the start of a bold run that itself starts a sentence.
  */
 export default function InlineText({ text, refs, terms, termParent, selfRefDisplay }: InlineTextProps) {
   const nodes = parseInline(text, refs, terms, termParent, selfRefDisplay)
@@ -31,19 +40,6 @@ export default function InlineText({ text, refs, terms, termParent, selfRefDispl
 }
 
 type KeyCounter = { n: number }
-
-// Note: no `s` flag — use [\s\S]*? to match across newlines (compatible with es2017-)
-// Group indices: 1-2 bold-italic, 3-4 bold, 5 math, 6 ref-slug, 7 sup, 8 term-key, 9 self-ref
-const TOKEN_RE =
-  /(\*\*\*)([\s\S]*?)\*\*\*|(\*\*)([\s\S]*?)\*\*|\$([^$]+)\$|\[([a-zA-Z][a-zA-Z0-9-]*)\]|\^([^^]+)\^|\[\[([a-zA-Z][a-zA-Z0-9-]*)\]\]|(\[\*\])/g
-
-function normalise(text: string): string {
-  return text
-    .replace(/&ndash;/g, '–')
-    .replace(/&amp;/g, '&')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&#x2663;/g, '♣')
-}
 
 // Group indices: 1-2 bold-italic, 3-4 bold
 const BOLD_ITALIC_RE = /(\*\*\*)([\s\S]*?)\*\*\*|(\*\*)([\s\S]*?)\*\*/g
@@ -66,36 +62,65 @@ function parseBoldItalic(text: string, counter: KeyCounter): React.ReactNode[] {
   return nodes
 }
 
-function formatSegmentedDisplay(
-  display: string,
+/**
+ * A resolved display: its text segments as inline markup, its link segments as
+ * whatever `renderLink` makes of them.
+ */
+function renderSegments<S extends DisplaySegment<unknown>>(
+  segments: readonly S[],
   counter: KeyCounter,
-  renderLink: (linkText: React.ReactNode[]) => React.ReactElement,
+  renderLink: (segment: Extract<S, { kind: 'link' }>, linkText: React.ReactNode[]) => React.ReactElement,
 ): React.ReactNode {
-  const open = display.indexOf('[')
-  const close = display.lastIndexOf(']')
-  if (open !== -1 && close > open) {
-    const before = display.slice(0, open)
-    const linkText = display.slice(open + 1, close)
-    const after = display.slice(close + 1)
-    return (
-      <React.Fragment key={counter.n++}>
-        {parseBoldItalic(before, counter)}
-        {renderLink(parseBoldItalic(linkText, counter))}
-        {parseBoldItalic(after, counter)}
-      </React.Fragment>
-    )
+  const children = segments.map((segment) =>
+    segment.kind === 'link'
+      ? renderLink(segment as Extract<S, { kind: 'link' }>, parseBoldItalic(segment.text, counter))
+      : parseBoldItalic(segment.text, counter),
+  )
+  return React.createElement(React.Fragment, { key: counter.n++ }, ...children)
+}
+
+const CONCEPT_TARGETS: ReadonlySet<RefTarget['type']> = new Set([
+  'claim', 'term', 'definition', 'theorem', 'proof', 'remark',
+])
+
+const LINKED_TARGETS: ReadonlySet<RefTarget['type']> = new Set([
+  ...CONCEPT_TARGETS, 'external', 'book', 'chapter', 'section', 'article', 'newsletter', 'page', 'landing',
+])
+
+/*
+  What a link points at, in the one form that addresses everything in the content
+  model (sub-plan D7). It is written onto every internal link as `data-target-fqn`,
+  because a page arrived at from a "Bejövő hivatkozások" row has to be able to find
+  the references pointing back at where the reader came from, and the fully
+  qualified name is what the row names them by (see `lib/kb/highlight.ts`). Each
+  link segment carries its own target, so a reference with several links marks
+  each one with its own.
+
+  An external target has no fully qualified name and gets no attribute: it
+  addresses something outside the content model, so there is nothing for a
+  reference list to point back at.
+
+  Every href is resolved at graph-build time (book and standalone pages via their
+  url helpers, never a hardcoded absolute URL; claims via resolveRefHrefs, which
+  throws rather than leaving one unset).
+*/
+function renderRefLink(segment: RefLinkSegment, linkText: React.ReactNode[]): React.ReactElement {
+  const { target } = segment
+  if (target.type === 'external') {
+    return <a href={target.url} target="_blank" rel="noopener noreferrer" className="ref-link">{linkText}</a>
   }
-  return <React.Fragment key={counter.n++}>{renderLink(parseBoldItalic(display, counter))}</React.Fragment>
+  const className = CONCEPT_TARGETS.has(target.type) ? 'ref-concept' : 'ref-link'
+  return <a href={segment.href ?? '#'} target="_blank" data-target-fqn={target.fqn} className={className}>{linkText}</a>
 }
 
 function parseInline(
   text: string,
-  refs?: RefMap,
+  refs?: RefList,
   terms?: TermMap,
   termParent?: AnchorParent,
   selfRefDisplay?: string,
 ): React.ReactNode[] {
-  return parseNormalized(normalise(text), refs, terms, termParent, { n: 0 }, selfRefDisplay)
+  return parseNormalized(decodeInlineEntities(text), refs, terms, termParent, { n: 0 }, selfRefDisplay)
 }
 
 function renderChunkWithMath(text: string, counter: KeyCounter): React.ReactNode[] {
@@ -136,174 +161,92 @@ function formatTermDisplay(display: string, counter: KeyCounter): React.ReactNod
 
 function parseNormalized(
   text: string,
-  refs: RefMap | undefined,
+  refs: RefList | undefined,
   terms: TermMap | undefined,
   termParent: AnchorParent | undefined,
   counter: KeyCounter,
   selfRefDisplay?: string,
+  textStartsSentence = true,
 ): React.ReactNode[] {
   const nodes: React.ReactNode[] = []
   let lastIndex = 0
 
-  // Create a fresh regex instance per call to avoid lastIndex conflicts when recursing
-  const re = new RegExp(TOKEN_RE.source, 'g')
-  let match: RegExpExecArray | null
-
-  while ((match = re.exec(text)) !== null) {
-    const [fullMatch, , biContent, , bContent, mathContent, refSlug, supContent, termKey, selfRefToken] = match
-
-    // Emit plain text before this match
-    if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index))
+  for (const { token, start, source, sentenceStart } of placedInlineTokens(text, textStartsSentence)) {
+    if (start > lastIndex) {
+      nodes.push(text.slice(lastIndex, start))
     }
 
-    if (biContent !== undefined) {
-      const inner = parseNormalized(biContent, refs, terms, termParent, counter, selfRefDisplay)
-      nodes.push(<strong key={counter.n++}><em>{inner}</em></strong>)
-    } else if (bContent !== undefined) {
-      const inner = parseNormalized(bContent, refs, terms, termParent, counter, selfRefDisplay)
-      nodes.push(<strong key={counter.n++}>{inner}</strong>)
-    } else if (mathContent !== undefined) {
-      const html = mathSource(mathContent, false)
-      nodes.push(
-        <span
-          key={counter.n++}
-          dangerouslySetInnerHTML={{ __html: html }}
-          className="inline-math"
-        />
-      )
-    } else if (refSlug !== undefined) {
-      const ref = refs?.[refSlug]
-      if (ref && ref.display) {
-        /*
-          What this reference points at, in the one form that addresses everything in
-          the content model (sub-plan D7). It is written onto every internal
-          reference below — the seven branches that render a link, covering the
-          thirteen path kinds this component knows, from a book down to a term —
-          because a page arrived at from a "Bejövő hivatkozások" row has to be able
-          to find the references pointing back at where the reader came from, and the
-          fully qualified name is what the row names them by (see
-          `lib/kb/highlight.ts`). Nothing is computed for it: `target.fqn` is already
-          on the entry, resolved at graph-build time.
-
-          An external target has no fully qualified name and gets no attribute: it
-          addresses something outside the content model, so there is nothing for a
-          reference list to point back at. `isPathTarget` is that distinction.
-        */
-        const targetFqn = isPathTarget(ref.target) ? ref.target.fqn : undefined
-        const textBefore = text.slice(0, match.index).trimEnd()
-        const sentenceStart = textBefore.length === 0 || /[.!?]$/.test(textBefore)
-        const display = sentenceStart
-          ? ref.display.charAt(0).toUpperCase() + ref.display.slice(1)
-          : ref.display
-        if (ref.target.type === 'external') {
-          const url = ref.target.url
-          nodes.push(formatSegmentedDisplay(display, counter, (text: React.ReactNode[]) =>
-            <a href={url} target="_blank" rel="noopener noreferrer" className="ref-link">{text}</a>
-          ))
-        } else if (ref.target.type === 'book') {
-          // href (the book's localized index page) is resolved at graph-build
-          // time via urlForBook — never a hardcoded absolute URL.
-          const href = ref.href ?? '#'
-          nodes.push(formatSegmentedDisplay(display, counter, (text: React.ReactNode[]) =>
-            <a href={href} target="_blank" data-target-fqn={targetFqn} className="ref-link">{text}</a>
-          ))
-        } else if (ref.target.type === 'chapter') {
-          // href is resolved at graph-build time via buildLocalizedUrl.
-          const href = ref.href ?? '#'
-          nodes.push(formatSegmentedDisplay(display, counter, (text: React.ReactNode[]) =>
-            <a href={href} target="_blank" data-target-fqn={targetFqn} className="ref-link">{text}</a>
-          ))
-        } else if (ref.target.type === 'section') {
-          // href (localized chapter URL + section-slug anchor) is resolved at
-          // graph-build time via buildLocalizedUrl.
-          const href = ref.href ?? '#'
-          nodes.push(formatSegmentedDisplay(display, counter, (text: React.ReactNode[]) =>
-            <a href={href} target="_blank" data-target-fqn={targetFqn} className="ref-link">{text}</a>
-          ))
-        } else if (
-          ref.target.type === 'article'  || ref.target.type === 'newsletter' ||
-          ref.target.type === 'page'     || ref.target.type === 'landing'
-        ) {
-          // Standalone item (e.g. one legal page linking to another). href is the
-          // locale-prefixed site path, resolved at graph-build time via
-          // urlForStandalone — never a hardcoded absolute URL.
-          const href = ref.href ?? '#'
-          nodes.push(formatSegmentedDisplay(display, counter, (text: React.ReactNode[]) =>
-            <a href={href} target="_blank" data-target-fqn={targetFqn} className="ref-link">{text}</a>
-          ))
-        } else if (ref.target.type === 'claim') {
-          // href is always resolved at graph-build time (resolveRefHrefs throws
-          // rather than leaving one unset), so there is no id to recompute here.
-          const href = ref.href ?? '#'
-          nodes.push(formatSegmentedDisplay(display, counter, (text: React.ReactNode[]) =>
-            <a href={href} target="_blank" data-target-fqn={targetFqn} className="ref-concept">{text}</a>
-          ))
-        } else if (ref.target.type === 'term') {
-          const href = ref.href ?? '#'
-          nodes.push(formatSegmentedDisplay(display, counter, (text: React.ReactNode[]) =>
-            <a href={href} target="_blank" data-target-fqn={targetFqn} className="ref-concept">{text}</a>
-          ))
-        } else if (
-          ref.target.type === 'definition' || ref.target.type === 'theorem' ||
-          ref.target.type === 'proof'       || ref.target.type === 'remark'
-        ) {
-          if (display) {
-            const href = ref.href ?? '#'
-            nodes.push(formatSegmentedDisplay(display, counter, (text: React.ReactNode[]) =>
-              <a href={href} target="_blank" data-target-fqn={targetFqn} className="ref-concept">{text}</a>
-            ))
-          } else {
-            // Fallback if display template is missing or invalid
-            nodes.push(<span key={counter.n++} className="ref-error">[{ref.target.name}]</span>)
-          }
+    switch (token.kind) {
+      case 'bold-italic': {
+        const inner = parseNormalized(token.inner, refs, terms, termParent, counter, selfRefDisplay, sentenceStart)
+        nodes.push(<strong key={counter.n++}><em>{inner}</em></strong>)
+        break
+      }
+      case 'bold': {
+        const inner = parseNormalized(token.inner, refs, terms, termParent, counter, selfRefDisplay, sentenceStart)
+        nodes.push(<strong key={counter.n++}>{inner}</strong>)
+        break
+      }
+      case 'math':
+        nodes.push(
+          <span
+            key={counter.n++}
+            dangerouslySetInnerHTML={{ __html: mathSource(token.source, false) }}
+            className="inline-math"
+          />
+        )
+        break
+      case 'ref': {
+        const ref = refs?.[token.index]
+        if (!ref || ref.segments.length === 0) {
+          // A missing reference, or a display that resolves to nothing
+          nodes.push(<span key={counter.n++} className="ref-error">{source}</span>)
+        } else if (ref.segments.every((segment) => segment.kind === 'text' || LINKED_TARGETS.has(segment.target.type))) {
+          const segments = sentenceStart ? capitalizeSegments(ref.segments) : ref.segments
+          nodes.push(renderSegments(segments, counter, renderRefLink))
         } else {
-          // Fallback for unrecognised target types
+          // A target type that renders no link
+          nodes.push(<span key={counter.n++} className="ref-error">[{segmentsText(ref.segments)}]</span>)
+        }
+        break
+      }
+      case 'legacy-ref':
+        // A reference by name, which the loader rejects
+        nodes.push(<span key={counter.n++} className="ref-error">{source}</span>)
+        break
+      case 'sup':
+        nodes.push(<sup key={counter.n++}>{token.inner}</sup>)
+        break
+      case 'term': {
+        const term = terms?.[token.key]
+        if (term && termParent) {
+          const id = termAnchorId(termParent, token.key, term)
           nodes.push(
-            <span key={counter.n++} className="ref-error">
-              [{ref.display}]
+            <span key={counter.n++} id={id} className="term">
+              {formatTermDisplay(term.display, counter)}
             </span>
           )
+        } else {
+          nodes.push(source)
         }
-      } else {
-        // Fallback for missing reference
-        nodes.push(
-          <span key={counter.n++} className="ref-error">
-            [{refSlug}]
-          </span>
-        )
+        break
       }
-    } else if (supContent !== undefined) {
-      nodes.push(<sup key={counter.n++}>{supContent}</sup>)
-    } else if (termKey !== undefined) {
-      const term = terms?.[termKey]
-      if (term && termParent) {
-        const id = termAnchorId(termParent, termKey, term)
-        nodes.push(
-          <span key={counter.n++} id={id} className="term">
-            {formatTermDisplay(term.display, counter)}
-          </span>
-        )
-      } else {
-        nodes.push(`[[${termKey}]]`)
-      }
-    } else if (selfRefToken !== undefined) {
-      if (selfRefDisplay) {
-        const textBefore = text.slice(0, match.index).trimEnd()
-        const sentenceStart = textBefore.length === 0 || /[.!?]$/.test(textBefore)
-        const display = sentenceStart
-          ? selfRefDisplay.charAt(0).toUpperCase() + selfRefDisplay.slice(1)
-          : selfRefDisplay
-        nodes.push(formatSegmentedDisplay(display, counter, (text: React.ReactNode[]) =>
-            <strong>{text}</strong>
-        ))
-      } else {
-        // Fallback for self-reference when display template is missing or invalid
-        nodes.push(<span key={counter.n++} className="ref-error">[*]</span>)
-      }
+      case 'self-ref':
+        if (selfRefDisplay) {
+          const segments = linkSegments(selfRefDisplay, undefined)
+          nodes.push(renderSegments(
+            sentenceStart ? capitalizeSegments(segments) : segments,
+            counter,
+            (_, linkText) => <strong>{linkText}</strong>,
+          ))
+        } else {
+          // Fallback for self-reference when display template is missing or invalid
+          nodes.push(<span key={counter.n++} className="ref-error">[*]</span>)
+        }
+        break
     }
 
-    lastIndex = match.index + fullMatch.length
+    lastIndex = start + source.length
   }
 
   // Remaining plain text

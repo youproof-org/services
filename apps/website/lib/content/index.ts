@@ -105,9 +105,8 @@ export type {
   FormulaBlock,
   FigureBlock,
   EmbedBlock,
-  RecallBlock,
   ListBlock,
   TypewriterBlock,
-  RefMap,
+  RefList,
   RefTarget,
 } from './types'

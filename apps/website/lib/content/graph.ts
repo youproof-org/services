@@ -3,13 +3,11 @@ import fs from 'fs'
 import path from 'path'
 import type {
   ContentBlock,
-  RefMap,
+  RefList,
   TermMap,
   ThumbnailImage,
   MetaInfo,
   ContentGraph,
-  EntityLabels,
-  EmbedBlock,
   DefinitionNode,
   TheoremNode,
   ProofNode,
@@ -28,6 +26,9 @@ import type {
   GlossaryEntry,
   KbBacklinkSource,
   KbBacklinks,
+  DisplayTemplateCollections,
+  RefLinkSegment,
+  RulesetCollections,
 } from './types'
 import {
   getContentDir,
@@ -43,6 +44,8 @@ import {
   loadSection,
   loadStandalone,
   resolveFigurePaths,
+  loadDisplayTemplateCollections,
+  loadRulesetCollections,
   ContentFormatError,
 } from './loader'
 
@@ -53,10 +56,11 @@ const STANDALONE_DIRS: Record<StandaloneKind, string> = {
   page: 'pages',
   landing: 'landing',
 }
-import { buildContext, resolveTemplate, ENTITY_LABEL_HU } from './display-template'
+import { checkCollectionRulesets, resolveReference, resolveTemplate } from '@youproof.org/display-templates'
+import { contentOutline } from './outline'
+import { LABEL_REGISTRY, labels } from '@/lib/i18n/labels'
 import { buildLocalizedUrl } from '@/lib/i18n/url'
-import { getLocaleLabel, resolveContainerKey } from '@/lib/i18n/config'
-import type { LabelKey } from '@/lib/i18n/config'
+import { resolveContainerKey } from '@/lib/i18n/config'
 import {
   urlForBook,
   urlForStandalone,
@@ -84,7 +88,7 @@ import {
   keyForChapter,
   keyForSection,
 } from './keys'
-import { fqnJoin } from './fqn'
+import { fqnJoin, indexContent, type ContentIndex } from '@youproof.org/content-model'
 import {
   getChapterIndex,
   getChapterIndexLabel,
@@ -137,10 +141,11 @@ export interface RawDefinitionEntry {
   locale: string
   namespace: string
   title?: string
-  labels?: EntityLabels
+  label?: string
+  claimLabel?: string
   terms?: TermMap
   body: ContentBlock[]
-  references: RefMap
+  references: RefList
   remarkSlugs: string[]
 }
 
@@ -150,10 +155,11 @@ export interface RawTheoremEntry {
   locale: string
   namespace: string
   title?: string
-  labels?: EntityLabels
+  label?: string
+  claimLabel?: string
   terms?: TermMap
   body: ContentBlock[]
-  references: RefMap
+  references: RefList
   proofSlugs: string[]
   remarkSlugs: string[]
 }
@@ -163,10 +169,10 @@ export interface RawProofEntry {
   locale: string
   namespace: string
   title?: string
-  labels?: EntityLabels
+  label?: string
   terms?: TermMap
   body: ContentBlock[]
-  references: RefMap
+  references: RefList
   remarkSlugs: string[]
 }
 
@@ -175,9 +181,10 @@ export interface RawRemarkEntry {
   locale: string
   namespace: string
   title?: string
-  labels?: EntityLabels
+  label?: string
+  claimLabel?: string
   terms?: TermMap
-  references: RefMap
+  references: RefList
   body: ContentBlock[]
 }
 
@@ -187,7 +194,7 @@ export interface RawSectionEntry {
   locale: string
   title: string
   body: ContentBlock[]
-  references: RefMap
+  references: RefList
 }
 
 export interface RawChapterEntry {
@@ -203,7 +210,7 @@ export interface RawChapterEntry {
   prologue: ContentBlock[]
   sections: RawSectionEntry[]
   epilogue: ContentBlock[]
-  references: RefMap
+  references: RefList
   thumbnail?: ThumbnailImage
   meta?: MetaInfo
 }
@@ -247,7 +254,7 @@ export interface RawStandaloneEntry {
   epilogue: ContentBlock[]
   thumbnail?: ThumbnailImage
   meta?: MetaInfo
-  references: RefMap
+  references: RefList
 }
 
 /**
@@ -256,7 +263,7 @@ export interface RawStandaloneEntry {
  * schema, so a cache written by an older build would otherwise rehydrate nodes
  * that silently lack the new fields.
  */
-export const RAW_GRAPH_VERSION = 4
+export const RAW_GRAPH_VERSION = 8
 
 export interface RawGraphData {
   version: number
@@ -267,6 +274,8 @@ export interface RawGraphData {
   remarks: RawRemarkEntry[]
   books: RawBookEntry[]
   standalones: RawStandaloneEntry[]
+  displayTemplates: DisplayTemplateCollections
+  rulesets: RulesetCollections
 }
 
 // ---------------------------------------------------------------------------
@@ -287,7 +296,10 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
     remarks: [],
     books: [],
     standalones: [],
+    displayTemplates: loadDisplayTemplateCollections(contentDir),
+    rulesets: loadRulesetCollections(contentDir),
   }
+  const templates = raw.displayTemplates
 
   function scanNamespaceDir(dir: string) {
     const entries = fs.existsSync(dir)
@@ -310,28 +322,30 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
           const figuresDir = path.join(process.cwd(), 'public', figureUrlPrefix)
           try {
             if (typeName === 'definitions') {
-              const loaded = loadDefinition(file, namespace)
+              const loaded = loadDefinition(file, namespace, templates)
               raw.definitions.push({
                 name: loaded.node.name,
                 slug: loaded.node.slug,
                 locale: loaded.node.locale,
                 namespace,
                 title: loaded.node.title,
-                labels: loaded.node.labels,
+                label: loaded.node.label,
+                claimLabel: loaded.node.claimLabel,
                 terms: loaded.node.terms,
                 body: resolveFigurePaths(loaded.node.body, figureUrlPrefix, figuresDir),
                 references: loaded.node.references,
                 remarkSlugs: loaded.rawRemarks,
               })
             } else if (typeName === 'theorems') {
-              const loaded = loadTheorem(file, namespace)
+              const loaded = loadTheorem(file, namespace, templates)
               raw.theorems.push({
                 name: loaded.node.name,
                 slug: loaded.node.slug,
                 locale: loaded.node.locale,
                 namespace,
                 title: loaded.node.title,
-                labels: loaded.node.labels,
+                label: loaded.node.label,
+                claimLabel: loaded.node.claimLabel,
                 terms: loaded.node.terms,
                 body: resolveFigurePaths(loaded.node.body, figureUrlPrefix, figuresDir),
                 references: loaded.node.references,
@@ -339,26 +353,27 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
                 remarkSlugs: loaded.rawRemarks,
               })
             } else if (typeName === 'proofs') {
-              const loaded = loadProof(file, namespace)
+              const loaded = loadProof(file, namespace, templates)
               raw.proofs.push({
                 name: loaded.node.name,
                 locale: loaded.node.locale,
                 namespace,
                 title: loaded.node.title,
-                labels: loaded.node.labels,
+                label: loaded.node.label,
                 terms: loaded.node.terms,
                 body: resolveFigurePaths(loaded.node.body, figureUrlPrefix, figuresDir),
                 references: loaded.node.references,
                 remarkSlugs: loaded.rawRemarks,
               })
             } else if (typeName === 'remarks') {
-              const loaded = loadRemark(file, namespace)
+              const loaded = loadRemark(file, namespace, templates)
               raw.remarks.push({
                 name: loaded.node.name,
                 locale: loaded.node.locale,
                 namespace,
                 title: loaded.node.title,
-                labels: loaded.node.labels,
+                label: loaded.node.label,
+                claimLabel: loaded.node.claimLabel,
                 terms: loaded.node.terms,
                 references: loaded.node.references,
                 body: resolveFigurePaths(loaded.node.body, figureUrlPrefix, figuresDir),
@@ -450,7 +465,7 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
         if (!entry.isDirectory()) continue
         const candidate = path.join(partDir, entry.name, 'chapter.yaml')
         if (!fs.existsSync(candidate)) continue
-        const raw = loadChapter(candidate)
+        const raw = loadChapter(candidate, templates)
         chapterByName.set(raw.name, { dir: path.join(partDir, entry.name), raw })
       }
 
@@ -496,7 +511,7 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
         for (const file of fs.readdirSync(chapterDir)) {
           if (!file.endsWith('.yaml') || file === 'chapter.yaml') continue
           const candidate = path.join(chapterDir, file)
-          const raw = loadSection(candidate, figureUrlPrefix, figuresDir)
+          const raw = loadSection(candidate, templates, figureUrlPrefix, figuresDir)
           sectionByName.set(raw.name, { filePath: candidate, raw })
         }
 
@@ -537,7 +552,7 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
       if (!fs.existsSync(itemYaml)) continue
 
       try {
-        const rawItem = loadStandalone(itemYaml)
+        const rawItem = loadStandalone(itemYaml, templates)
         // Served path is built from the YAML `name`, not the on-disk folder name.
         const itemName = rawItem.name ?? entry.name
         const urlPrefix = `/content/${STANDALONE_DIRS[kind]}/${itemName}`
@@ -548,12 +563,21 @@ export async function loadRawGraphData(): Promise<RawGraphData> {
         const sectionByName = new Map<string, ReturnType<typeof loadSection>>()
         for (const file of fs.readdirSync(itemDir)) {
           if (!file.endsWith('.yaml') || file === `${kind}.yaml`) continue
-          const s = loadSection(path.join(itemDir, file), figureUrlPrefix, figuresDir)
+          const s = loadSection(path.join(itemDir, file), templates, figureUrlPrefix, figuresDir)
           sectionByName.set(s.name, s)
         }
         const sections = rawItem.sectionNames
           .map((n) => sectionByName.get(n))
           .filter((s): s is ReturnType<typeof loadSection> => s !== undefined)
+          .map((s) => {
+            if (s.locale !== rawItem.locale) {
+              throw new ContentFormatError(
+                `${path.relative(process.cwd(), itemDir)} — section '${s.name}' is in locale '${s.locale}', ` +
+                  `but its ${kind} is in '${rawItem.locale}'. A section has its ${kind}'s locale.`,
+              )
+            }
+            return s
+          })
           .map((s) => ({
             name: s.name,
             slug: s.slug,
@@ -657,7 +681,8 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
       locale: e.locale,
       namespace: e.namespace,
       title: e.title,
-      labels: e.labels,
+      label: e.label,
+      claimLabel: e.claimLabel,
       terms: e.terms,
       body: e.body,
       references: e.references,
@@ -673,7 +698,8 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
       locale: e.locale,
       namespace: e.namespace,
       title: e.title,
-      labels: e.labels,
+      label: e.label,
+      claimLabel: e.claimLabel,
       terms: e.terms,
       body: e.body,
       references: e.references,
@@ -694,7 +720,7 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
       locale: e.locale,
       namespace: e.namespace,
       title: e.title,
-      labels: e.labels,
+      label: e.label,
       terms: e.terms,
       body: e.body,
       references: e.references,
@@ -711,7 +737,8 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
       locale: e.locale,
       namespace: e.namespace,
       title: e.title,
-      labels: e.labels,
+      label: e.label,
+      claimLabel: e.claimLabel,
       terms: e.terms,
       references: e.references,
       body: e.body,
@@ -856,10 +883,11 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
   // Order matters. Embedding first: every URL and title below depends on knowing
   // which chapter a node lives in. Then hrefs, since the glossary links to term
   // anchors and the validators check the hrefs those produce.
-  graph.embedding = buildEmbedding(graph)
+  const content = indexContent(contentOutline(graph))
+  graph.embedding = embeddingContexts(graph, content)
   validateIdentifiers(graph, raw)
-  resolveDisplayTemplates(graph)
-  resolveSelfReferenceDisplayTemplates(graph)
+  resolveDisplayTemplates(graph, content, raw.displayTemplates, raw.rulesets)
+  resolveSelfReferenceDisplayTemplates(graph, raw.rulesets)
   resolveRefHrefs(graph)
   graph.glossary = buildGlossary(graph)
   graph.backlinks = buildBacklinkIndex(graph)
@@ -876,7 +904,7 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
 // ---------------------------------------------------------------------------
 
 /**
- * Every node in the graph that can carry a `references` map, together with what
+ * Every node in the graph that can carry a `references` list, together with what
  * kind of node it is and (for a section) its parent.
  *
  * This is the single place that enumerates reference owners. Everything that walks
@@ -884,9 +912,9 @@ export function buildGraphFromRaw(raw: RawGraphData): ContentGraph {
  * through `refOwners`, so adding a node kind means touching one function instead of
  * every walker.
  *
- * The owner is carried, not just its RefMap, because reference *rules* are
+ * The owner is carried, not just its RefList, because reference *rules* are
  * statements about an owner and its target together ("a chapter may only reference
- * chapters of the same book"). Handing walkers a bare RefMap would make such rules
+ * chapters of the same book"). Handing walkers a bare RefList would make such rules
  * inexpressible.
  */
 type RefOwner =
@@ -900,9 +928,8 @@ type RefOwner =
   | { kind: 'standalone-section'; node: StandaloneSection; parent: StandaloneNode }
 
 /**
- * Yields the LIVE node objects, not copies: resolution mutates `RefEntry.href` and
- * `RefEntry.display` in place, and the renderer reads the same objects back off the
- * graph.
+ * Yields the LIVE node objects, not copies: resolution sets `RefEntry.segments` and
+ * their hrefs in place, and the renderer reads the same objects back off the graph.
  */
 function* refOwners(graph: ContentGraph): Generator<RefOwner> {
   for (const node of graph.chapters.values()) {
@@ -923,9 +950,13 @@ function* refOwners(graph: ContentGraph): Generator<RefOwner> {
   }
 }
 
-/** Every reference map in the graph, for walkers that don't need owner context. */
-function* allRefEntries(graph: ContentGraph): Generator<RefEntry> {
-  for (const owner of refOwners(graph)) yield* Object.values(owner.node.references)
+/** Every link of every reference in the graph, for walkers that don't need owner context. */
+function* allRefLinks(graph: ContentGraph): Generator<RefLinkSegment> {
+  for (const owner of refOwners(graph)) {
+    for (const entry of owner.node.references) {
+      for (const segment of entry.segments) if (segment.kind === 'link') yield segment
+    }
+  }
 }
 
 /**
@@ -950,15 +981,17 @@ function validateReferences(graph: ContentGraph): void {
   for (const owner of refOwners(graph)) {
     const allowed = ALLOWED_REF_TARGETS[owner.kind]
     if (!allowed) continue
-    for (const [key, entry] of Object.entries(owner.node.references)) {
-      if (!allowed.includes(entry.target.type)) {
-        throw new Error(
-          `Reference "${key}" in ${owner.kind} "${owner.node.name}" targets ` +
-            `'${entry.target.type}', which a ${owner.kind} may not reference ` +
-            `(allowed: ${allowed.join(', ')}).`
-        )
+    owner.node.references.forEach((entry, index) => {
+      for (const target of entry.targets) {
+        if (!allowed.includes(target.type)) {
+          throw new Error(
+            `Reference [${index}] in ${owner.kind} "${owner.node.name}" targets ` +
+              `'${target.type}', which a ${owner.kind} may not reference ` +
+              `(allowed: ${allowed.join(', ')}).`
+          )
+        }
       }
-    }
+    })
   }
 }
 
@@ -975,58 +1008,21 @@ const isDeployedEnv =
 
 /**
  * Where each knowledge-base node is introduced in the narrative: the chapter that
- * embeds it, the section within that chapter, and the chapter-scoped index label.
- *
- * Every node is embedded exactly once today. A node embedded in two chapters keeps
- * the first in iteration order, which is deterministic (driven by episodes.yaml).
+ * embeds it, the section within that chapter, and the chapter-scoped index label,
+ * as `buildEmbedding` in packages/content-model numbers them, with the graph's
+ * nodes in place of their names.
  */
-function buildEmbedding(graph: ContentGraph): Map<string, EmbeddingContext> {
-  const info = new Map<string, EmbeddingContext>()
-
-  const record = (block: EmbedBlock, chapter: ChapterNode, section?: SectionNode) => {
-    const key = block.target.fqn
-    if (!info.has(key)) info.set(key, { chapter, section })
-  }
-  const scan = (blocks: ContentBlock[], chapter: ChapterNode, section?: SectionNode) => {
-    for (const block of blocks) {
-      if (block.type === 'embed') record(block, chapter, section)
-      if (block.type === 'subsection' || block.type === 'details') scan(block.blocks, chapter, section)
+function embeddingContexts(graph: ContentGraph, content: ContentIndex): Map<string, EmbeddingContext> {
+  const contexts = new Map<string, EmbeddingContext>()
+  for (const [fqn, embedding] of content.embedding) {
+    const context: EmbeddingContext = {
+      chapter: graph.chapters.get(embedding.chapter)!,
+      section: embedding.section === undefined ? undefined : graph.sections.get(embedding.section),
     }
+    if (embedding.index !== undefined) context.index = embedding.index
+    contexts.set(fqn, context)
   }
-
-  for (const chapter of graph.chapters.values()) {
-    scan(chapter.prologue, chapter)
-    scan(chapter.epilogue, chapter)
-    for (const section of chapter.sections) scan(section.body, chapter, section)
-  }
-
-  // Second pass: the "11.3." label, numbered in embed order within the chapter.
-  // Only definitions, theorems and owner-less remarks are numbered.
-  const isIndexed = (block: EmbedBlock): boolean => {
-    const { type, fqn } = block.target
-    if (type === 'definition' || type === 'theorem') return true
-    if (type === 'remark') {
-      const remark = graph.remarks.get(fqn)
-      return remark !== undefined && remark.attachedTo === undefined
-    }
-    return false
-  }
-
-  for (const chapter of graph.chapters.values()) {
-    const chapterIdx = getChapterIndex(chapter)
-    let k = 0
-    const number = (blocks: ContentBlock[]) => {
-      for (const block of blocks) {
-        if (block.type !== 'embed' || !isIndexed(block)) continue
-        const entry = info.get(block.target.fqn)
-        if (entry && !entry.index) entry.index = `${chapterIdx}.${++k}.`
-      }
-    }
-    number(chapter.prologue)
-    for (const section of chapter.sections) number(section.body)
-  }
-
-  return info
+  return contexts
 }
 
 /** Localized URL of the chapter a node is embedded in. */
@@ -1466,9 +1462,9 @@ function termAnchorsForKey(parent: KbNode, termKey: string): AnchorPair | null {
 }
 
 
-/** The type label of a node, capitalized: authored if it has one, else the default. */
+/** The type label of a node, capitalized: its label variant's word, else the type's default. */
 function kbTypeLabel(node: KbNode): string {
-  const label = node.labels?.canonical ?? ENTITY_LABEL_HU[node.type] ?? node.type
+  const label = labels(node.locale, node.type, node.label).canonical
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
@@ -1503,6 +1499,17 @@ export function kbNodeTitle(graph: ContentGraph, node: KbNode): string {
   }
 
   return kbNodeLabel(graph, node)
+}
+
+/**
+ * The name of a claim, "3. állítás" or "2. gyűrűaxióma": its position in its
+ * owner's body, which is the number `ClaimBlock` prints in front of it, and the
+ * owner's `claimLabel` noun. A proof names no claim noun, so its claims take the
+ * default.
+ */
+export function kbClaimTitle(owner: KbNode, index: number): string {
+  const variant = owner.type === 'proof' ? undefined : owner.claimLabel
+  return `${index + 1}. ${labels(owner.locale, 'claim', variant).canonical}`
 }
 
 /**
@@ -1608,12 +1615,6 @@ function kbChainTop(node: KbNode): KbNode {
   return node
 }
 
-/** What the ownership line calls one step of the chain, per type it can be. */
-const OWNED_TYPE_LABELS: Record<'proof' | 'remark', LabelKey> = {
-  proof: 'kbBacklinkKindProof',
-  remark: 'kbBacklinkKindRemark',
-}
-
 /**
  * The chain BELOW the definition or theorem a row's first line names, or undefined
  * when the row's source IS that definition or theorem.
@@ -1621,17 +1622,16 @@ const OWNED_TYPE_LABELS: Record<'proof' | 'remark', LabelKey> = {
  * Read from the node upwards and written top-down, so a remark on a proof reads
  * "bizonyítás → megjegyzés": the row's first line names the theorem, and this says
  * which of the things hanging off it the row actually leads to. The type word is the
- * node's own - authored `labels.canonical` if it has one, else the locale's word for
- * the type - and an authored title follows it in parentheses. No proof or remark in
- * the content has either today, so today every one of these lines is one or two bare
- * words; both fields are in the model and authored ones must read as themselves rather
- * than as "bizonyítás".
+ * word of the node's `label` variant, else the type's default, and an authored title
+ * follows it in parentheses. No proof or remark in the content has either today, so
+ * today every one of these lines is one or two bare words; both fields are in the
+ * model and authored ones must read as themselves rather than as "bizonyítás".
  */
 function kbChainBelowTop(node: KbNode): string | undefined {
   if (node.type !== 'proof' && node.type !== 'remark') return undefined
   const above = node.type === 'proof' ? node.proves : node.attachedTo
   if (!above) return undefined
-  const word = node.labels?.canonical ?? getLocaleLabel(node.locale, OWNED_TYPE_LABELS[node.type])
+  const word = labels(node.locale, node.type, node.label).canonical
   const segment = node.title ? `${word} (${node.title})` : word
   const higher = kbChainBelowTop(above)
   return higher ? `${higher} → ${segment}` : segment
@@ -1845,12 +1845,12 @@ function buildBacklinkIndex(graph: ContentGraph): Map<string, KbBacklinks> {
   }
 
   for (const owner of refOwners(graph)) {
-    const refs = Object.values(owner.node.references)
+    const refs = owner.node.references
     if (refs.length === 0) continue
     const row = backlinkRowFor(graph, owner)
     if (!row) continue
 
-    for (const { target } of refs) {
+    for (const target of refs.flatMap((entry) => entry.targets)) {
       if (target.type === 'external') continue
       // The owning entity is the target itself when the target IS an entity, and
       // the target minus its trailing `.claims.{c}` / `.terms.{t}` step otherwise
@@ -1868,8 +1868,8 @@ function buildBacklinkIndex(graph: ContentGraph): Map<string, KbBacklinks> {
   }
 
   // A section's fqn names its chapter, but parsing one back out of a string is the
-  // kind of thing `lib/content/fqn.ts` exists to stop; the graph knows the answer,
-  // so it is asked once here rather than per row.
+  // kind of thing `fqn.ts` in packages/content-model exists to stop; the graph knows
+  // the answer, so it is asked once here rather than per row.
   const chapterOfSection = new Map<string, ChapterNode>()
   for (const chapter of graph.chapters.values()) {
     for (const section of chapter.sections) chapterOfSection.set(keyForSection(section), chapter)
@@ -1905,12 +1905,12 @@ function validateKbLinks(graph: ContentGraph): void {
   }
   for (const chapter of graph.chapters.values()) pages.add(chapterUrlOf(chapter))
 
-  for (const entry of allRefEntries(graph)) {
-    if (!entry.kbHref) continue
-    const pathname = entry.kbHref.split('#')[0]
+  for (const link of allRefLinks(graph)) {
+    if (!link.kbHref) continue
+    const pathname = link.kbHref.split('#')[0]
     if (!pages.has(pathname)) {
       throw new Error(
-        `A '${entry.target.type}' reference resolves to '${entry.kbHref}', ` +
+        `A '${link.target.type}' reference resolves to '${link.kbHref}', ` +
           `for which this build generates no page.`,
       )
     }
@@ -2015,9 +2015,9 @@ function validateAnchors(graph: ContentGraph): void {
     }
   }
 
-  for (const entry of allRefEntries(graph)) {
-    check(entry.href, `'${entry.target.type}' reference (chapter context)`)
-    check(entry.kbHref, `'${entry.target.type}' reference (knowledge-base context)`)
+  for (const link of allRefLinks(graph)) {
+    check(link.href, `'${link.target.type}' reference (chapter context)`)
+    check(link.kbHref, `'${link.target.type}' reference (knowledge-base context)`)
   }
   for (const row of graph.glossary) check(row.href, `glossary row for term "${row.termKey}"`)
 }
@@ -2042,9 +2042,9 @@ function resolveRefHrefs(graph: ContentGraph): void {
     return chapterAnchorHref
   }
 
-  for (const entry of allRefEntries(graph)) {
-    if (entry.target.type === 'claim' || entry.target.type === 'term') {
-      const target = entry.target
+  const resolveHrefs = (link: { target: RefTarget; href?: string; kbHref?: string }): void => {
+    if (link.target.type === 'claim' || link.target.type === 'term') {
+      const target = link.target
       // The parent's key IS the path minus the leaf, so no reconstruction.
       const parent = kbNodeByKey(graph, target.parentFqn)
       const embedding = graph.embedding.get(target.parentFqn)
@@ -2065,17 +2065,17 @@ function resolveRefHrefs(graph: ContentGraph): void {
       }
       // Two contexts, two anchors: the chapter page renders the node embedded, so
       // the path carries the node; its own page does not.
-      entry.href = `${chapterUrlOf(embedding.chapter)}#${anchors.inChapter}`
-      const kbPage = kbUrlOrFallback(parent, entry.href)
-      entry.kbHref = kbPage === entry.href
+      link.href = `${chapterUrlOf(embedding.chapter)}#${anchors.inChapter}`
+      const kbPage = kbUrlOrFallback(parent, link.href)
+      link.kbHref = kbPage === link.href
         // Fell back to the chapter anchor, which already carries its own fragment.
-        ? entry.href
+        ? link.href
         : `${kbPage}#${anchors.onPage}`
     } else if (
-      entry.target.type === 'definition' || entry.target.type === 'theorem' ||
-      entry.target.type === 'proof'       || entry.target.type === 'remark'
+      link.target.type === 'definition' || link.target.type === 'theorem' ||
+      link.target.type === 'proof'       || link.target.type === 'remark'
     ) {
-      const target = entry.target
+      const target = link.target
       const node = kbNodeByKey(graph, target.fqn)
       const embedding = graph.embedding.get(target.fqn)
       if (!node || !embedding) {
@@ -2084,10 +2084,10 @@ function resolveRefHrefs(graph: ContentGraph): void {
             `in no chapter (so it is rendered nowhere).`,
         )
       }
-      entry.href = `${chapterUrlOf(embedding.chapter)}#${kbAnchorPath(node)}`
-      entry.kbHref = kbUrlOrFallback(node, entry.href)
-    } else if (entry.target.type === 'book') {
-      const target = entry.target
+      link.href = `${chapterUrlOf(embedding.chapter)}#${kbAnchorPath(node)}`
+      link.kbHref = kbUrlOrFallback(node, link.href)
+    } else if (link.target.type === 'book') {
+      const target = link.target
       const book = graph.books.get(target.fqn)
       if (!book) {
         throw new Error(`Cannot resolve book reference to "${target.name}" - no such book in the content graph`)
@@ -2095,26 +2095,26 @@ function resolveRefHrefs(graph: ContentGraph): void {
       // No published-gate here (unlike standalone targets): every book gets a
       // static index page and BookIndex renders regardless of `published`, so
       // the link is live either way.
-      entry.href = urlForBook(book)
-    } else if (entry.target.type === 'chapter') {
-      const target = entry.target
+      link.href = urlForBook(book)
+    } else if (link.target.type === 'chapter') {
+      const target = link.target
       const chapter = graph.chapters.get(target.fqn)
       if (!chapter) {
         throw new Error(`Cannot resolve chapter reference '${target.fqn}' - no such chapter.`)
       }
-      entry.href = chapterUrlOf(chapter)
-    } else if (entry.target.type === 'section') {
-      const target = entry.target
+      link.href = chapterUrlOf(chapter)
+    } else if (link.target.type === 'section') {
+      const target = link.target
       const section = graph.sections.get(target.fqn)
       if (!section) {
         throw new Error(`Cannot resolve section reference '${target.fqn}' - no such section.`)
       }
-      entry.href = `${chapterUrlOf(section.chapter)}#${sectionAnchorId(section)}`
+      link.href = `${chapterUrlOf(section.chapter)}#${sectionAnchorId(section)}`
     } else if (
-      entry.target.type === 'article'  || entry.target.type === 'newsletter' ||
-      entry.target.type === 'page'     || entry.target.type === 'landing'
+      link.target.type === 'article'  || link.target.type === 'newsletter' ||
+      link.target.type === 'page'     || link.target.type === 'landing'
     ) {
-      const target = entry.target
+      const target = link.target
       const node = standaloneMapFor(graph, target.type as StandaloneKind).get(target.fqn)
       if (!node) {
         throw new Error(`Cannot resolve ${target.type} reference to "${target.name}" - no such ${target.type} in the content graph`)
@@ -2128,9 +2128,11 @@ function resolveRefHrefs(graph: ContentGraph): void {
             `it will link to the not-migrated stub until 'published-at' is set.`,
         )
       }
-      entry.href = urlForStandalone(node)
+      link.href = urlForStandalone(node)
     }
   }
+
+  for (const link of allRefLinks(graph)) resolveHrefs(link)
 }
 
 function countTermOccurrences(termKey: string, blocks: ContentBlock[]): number {
@@ -2172,21 +2174,63 @@ function validateTermInsertions(graph: ContentGraph): void {
   }
 }
 
-function resolveDisplayTemplates(graph: ContentGraph): void {
-  for (const entry of allRefEntries(graph)) {
-    if (!entry.display?.includes('{')) continue
-    const ctx = buildContext(entry.target, graph)
-    if (ctx) entry.display = resolveTemplate(entry.display, ctx).trim()
+function describeRefOwner(owner: RefOwner): string {
+  if (owner.kind === 'section' || owner.kind === 'standalone-section') {
+    return `section "${owner.node.name}" of "${owner.parent.name}"`
+  }
+  return `${owner.kind} "${owner.node.name}"`
+}
+
+/** The locale of the file a reference is written in, whose collection names its template. */
+function ownerLocale(owner: RefOwner): string {
+  return owner.kind === 'standalone-section' ? owner.parent.locale : owner.node.locale
+}
+
+/**
+ * Resolves every reference to segments through the display template engine
+ * (`resolveReference` in packages/display-templates), and fails the build on the
+ * first one that can't be rendered.
+ */
+function resolveDisplayTemplates(
+  graph: ContentGraph,
+  content: ContentIndex,
+  templates: DisplayTemplateCollections,
+  rulesets: RulesetCollections,
+): void {
+  for (const [locale, collection] of Object.entries(templates)) {
+    const errors = checkCollectionRulesets(collection, locale, rulesets[locale])
+    if (errors.length > 0) throw new ContentFormatError(`display-templates.${locale}.yaml — ${errors.join('\n  ')}`)
+  }
+  for (const owner of refOwners(graph)) {
+    const locale = ownerLocale(owner)
+    owner.node.references.forEach((entry, index) => {
+      const resolved = resolveReference(entry, {
+        locale,
+        templates: templates[locale],
+        rulesets: rulesets[locale],
+        content,
+        registry: LABEL_REGISTRY,
+      })
+      if (resolved.error !== undefined) {
+        throw new Error(`Reference [${index}] in ${describeRefOwner(owner)}: ${resolved.error}`)
+      }
+      entry.segments = resolved.segments
+    })
   }
 }
 
-function resolveSelfReferenceDisplayTemplates(graph: ContentGraph): void {
+function resolveSelfReferenceDisplayTemplates(graph: ContentGraph, rulesets: RulesetCollections): void {
   for (const chapter of graph.chapters.values()) {
     const chapterIndex = getChapterIndex(chapter)
     walkFigureBlocks(graph, chapter, chapterIndex, (block, index) => {
       if (block.selfReference?.display?.includes('{')) {
         const ctx = { target: { index } }
-        block.selfReference.display = resolveTemplate(block.selfReference.display, ctx).trim()
+        const options = {
+          template: `the self-reference of figure ${index} in chapter "${chapter.name}"`,
+          locale: chapter.locale,
+          rulesets: rulesets[chapter.locale],
+        }
+        block.selfReference.display = resolveTemplate(block.selfReference.display, ctx, options).trim()
       }
     })
   }

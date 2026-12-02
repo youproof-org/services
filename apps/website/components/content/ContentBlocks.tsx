@@ -4,7 +4,7 @@ import type {
   TheoremNode,
   ProofNode,
   RemarkNode,
-  RefMap,
+  RefList,
   TermMap,
   AnchorParent,
 } from '@/lib/content/types'
@@ -18,7 +18,6 @@ import NarrativeBlock from './blocks/NarrativeBlock'
 import FormulaBlock from './blocks/FormulaBlock'
 import FigureBlock from './blocks/FigureBlock'
 import ListBlock from './blocks/ListBlock'
-import RecallBlock from './blocks/RecallBlock'
 import QuoteBlock from './blocks/QuoteBlock'
 import SubsectionBlock from './blocks/SubsectionBlock'
 import DetailsBlock from './blocks/DetailsBlock'
@@ -30,7 +29,7 @@ interface ContentBlocksProps {
   blocks: ContentBlock[]
   embedIndices?: Record<string, string>
   figureIndices?: Map<object, string>
-  refs?: RefMap
+  refs?: RefList
   context: 'web' | 'latex'
   dropCapFirst?: boolean
   parentEntity?: AnchorParent
@@ -103,14 +102,6 @@ export default function ContentBlocks({ blocks, embedIndices, figureIndices, ref
                 termParent={termParent}
               />
             )
-          case 'recall':
-            return (
-              <RecallBlock
-                key={i}
-                target={block.target}
-                embedIndices={embedIndices}
-              />
-            )
           case 'embed': {
             const graph = getContentGraph()
             const { type: entityType, name, fqn: entityKey } = block.target
@@ -162,7 +153,7 @@ export default function ContentBlocks({ blocks, embedIndices, figureIndices, ref
                 figureIndices={figureIndices}
                 showTitle={block.showTitle}
                 title={entity.title}
-                canonicalLabel={entity.labels?.canonical}
+                labelVariant={entity.label}
                 refs={entity.references}
                 terms={entity.terms}
                 anchorId={kbAnchorPath(entity)}

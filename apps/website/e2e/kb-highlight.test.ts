@@ -57,18 +57,21 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test'
  * §7.2's worked case, as it exists in the content.
  *
  * The reader is on a theorem page, has selected one of its terms, and the panel
- * offers 40 sources. The third of them is a SECTION of the book reporting 5
- * references — the case §7.2 describes — and following it opens the chapter that
- * section belongs to.
+ * lists its sources as a tree of chapters, sections and embedded entities. One of
+ * them is a SECTION of the book reporting 22 references — the case §7.2 describes —
+ * and following it opens the chapter that section belongs to. No other row of the
+ * term's tree reports 22, which is what lets the tests find the row by its count.
  *
- * Every number is read off the built export:
- * `grep -o 'data-kb-panel-kind="term" data-kb-panel-target="…"' out/hu/tudasbazis/tetelek/egesz-szamok-maradekosztalyai.html`
- * for the panel, and its rows for the count and the href.
+ * Every number is read off the built export. The rows reach the page on open rather
+ * than in the served HTML, so they are in the flight chunk the theorem page names
+ * (`grep -o '_next/static/flight/[^"]*' out/hu/tudasbazis/tetelek/egesz-szamok-maradekosztalyai.html`):
+ * the term's rows are the ones whose `data-highlight-fqn` is `TERM_FQN`, each with
+ * its `href` and `data-backlink-count`.
  */
 const THEOREM = '/hu/tudasbazis/tetelek/egesz-szamok-maradekosztalyai'
 const TERM_ANCHOR = 'fogalmak.modulo-m-maradekosztaly'
 const TERM_FQN = 'theorems.egesz-szamok-maradekosztalyai.terms.residue-class-modulo-m'
-const ROW_COUNT = 13
+const ROW_COUNT = 22
 const CHAPTER = '/hu/konyvek/alice-es-bob/fejezetek/alice-bob-es-a-kinaiak'
 const SECTION = 'szakaszok.a-kinai-maradektetel'
 const ROW_HREF = `${CHAPTER}#${SECTION}`
@@ -80,13 +83,14 @@ const ROW_HREF = `${CHAPTER}#${SECTION}`
  * own narrative and the entities embedded in it alike, because the row's count is
  * accumulated over exactly that (`KbBacklinkSource.count`) and the marks have to be
  * the set the count is over. Nine of the twenty-two are the section's own; the other
- * thirteen were written by an embedded theorem, its proof and a remark, which have
- * rows of their own indented under the section's in the same list.
+ * thirteen were written by an embedded theorem and its proof, which have rows of
+ * their own indented under the section's in the same list.
  *
- * `ROW_COUNT` is 13 against 22 marks because a row's count is over reference ENTRIES
- * while a mark is a rendered link: the section alone uses its five slugs 3, 3, 1, 1
- * and 1 times in its narrative. The two are different quantities on this content, and
- * that is why both are here.
+ * `ROW_COUNT` equals `MARKS` because a row's count is over reference entries, and the
+ * text must cite every entry of its list exactly once (`checkTokens` in
+ * `packages/display-templates/src/references.ts`), so an entry and a rendered link
+ * are the same thing. They are separate constants because they are separate claims:
+ * one is what the panel promises, the other is what the arrival draws.
  *
  * `ON_PAGE` is every reference to the term in the whole chapter, and it is what the
  * marks must NOT be: the 86 beyond this section belong to other sections, which have

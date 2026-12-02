@@ -1,6 +1,6 @@
 import Link from 'next/link'
-import type { ContentBlock, RefMap, TermMap, AnchorParent } from '@/lib/content/types'
-import { ENTITY_LABEL_HU } from '@/lib/content/display-template'
+import type { ContentBlock, RefList, TermMap, AnchorParent } from '@/lib/content/types'
+import { labels } from '@/lib/i18n/labels'
 import { getLocaleLabel } from '@/lib/i18n/config'
 import ContentBlocks from './ContentBlocks'
 import styles from './embedded-entity.module.scss'
@@ -13,12 +13,12 @@ interface EmbeddedEntityProps {
   anchorId: string
   body: ContentBlock[]
   label?: string
-  canonicalLabel?: string
+  labelVariant?: string
   embedIndices?: Record<string, string>
   figureIndices?: Map<object, string>
   showTitle?: boolean
   title?: string
-  refs?: RefMap
+  refs?: RefList
   terms?: TermMap
   termParent?: AnchorParent
   /** The entity's locale, for the knowledge-base link's label. */
@@ -74,8 +74,8 @@ function EntityClose({ mark, locale, kbHref }: { mark: string; locale: string; k
   it marks a source's references on arrival. Presence is the whole of it; the `id` is
   what says which entity.
 */
-export default function EmbeddedEntity({ entityType, anchorId, body, label, canonicalLabel, embedIndices, figureIndices, showTitle, title, refs, terms, termParent, locale, kbHref }: EmbeddedEntityProps) {
-  const typeLabelRaw = canonicalLabel ?? ENTITY_LABEL_HU[entityType] ?? entityType
+export default function EmbeddedEntity({ entityType, anchorId, body, label, labelVariant, embedIndices, figureIndices, showTitle, title, refs, terms, termParent, locale, kbHref }: EmbeddedEntityProps) {
+  const typeLabelRaw = labels(locale, entityType, labelVariant).canonical
   const typeLabel = typeLabelRaw.charAt(0).toUpperCase() + typeLabelRaw.slice(1)
   // Claims inside this entity share the term scope: both hang off the same node.
   const parentEntity: AnchorParent | undefined = termParent
