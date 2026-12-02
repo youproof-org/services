@@ -22,6 +22,13 @@ const segmentsOf = (entry) =>
       : { kind: 'text', text: s.text },
   )
 
+// atSentenceStart and capitalizeSegments of packages/display-templates, on a resolved reference.
+const atSentenceStart = (text, index, startsSentence) => {
+  const before = text.slice(0, index).trimEnd()
+  return before.length === 0 ? startsSentence : /[.!?]$/.test(before)
+}
+const capitalizeShown = (resolved) => resolved.replace(/^([\s\u27e6]*)(\S)/u, (_, lead, ch) => lead + ch.toUpperCase())
+
 const MAPS = ['chapters', 'sections', 'definitions', 'theorems', 'proofs', 'remarks', 'articles', 'newsletters', 'pages', 'landings']
 const ownerKey = new Map()
 for (const map of MAPS) for (const [key, node] of graph[map] ?? []) ownerKey.set(node, `${map}:${key}`)
@@ -85,21 +92,35 @@ for (const full of yamlFiles(contentDir)) {
     n++
     return segments.map((s) => (s.kind === 'link' ? `\u27e6${s.text}\u27e7` : s.text)).join('')
   }
-  const render = (text) => {
-    let result = ''
+  // marked: the references filled in as they resolve. shown: the same, with a reference that
+  // starts a sentence capitalized as InlineText shows it.
+  const render = (text, startsSentence = true) => {
+    let marked = '', shown = ''
     let at = 0
     for (const { token, start, source } of inlineTokens(text)) {
-      result += text.slice(at, start)
+      const between = text.slice(at, start)
+      marked += between
+      shown += between
       at = start + source.length
-      if (token.kind === 'ref' || token.kind === 'legacy-ref') result += resolve(token, source)
-      else if (token.kind === 'bold-italic' || token.kind === 'bold') {
+      const sentenceStart = atSentenceStart(text, start, startsSentence)
+      if (token.kind === 'ref' || token.kind === 'legacy-ref') {
+        const resolved = resolve(token, source)
+        marked += resolved
+        shown += sentenceStart && resolved !== source ? capitalizeShown(resolved) : resolved
+      } else if (token.kind === 'bold-italic' || token.kind === 'bold') {
         const fence = token.kind === 'bold' ? '**' : '***'
-        result += fence + render(token.inner) + fence
-      } else result += source
+        const inner = render(token.inner, sentenceStart)
+        marked += fence + inner.marked + fence
+        shown += fence + inner.shown + fence
+      } else {
+        marked += source
+        shown += source
+      }
     }
-    return result + text.slice(at)
+    return { marked: marked + text.slice(at), shown: shown + text.slice(at) }
   }
-  const marked = fileReferenceTexts(doc, kind).map(render)
+  const rendered = fileReferenceTexts(doc, kind).map((text) => render(text))
+  const marked = rendered.map((r) => r.marked)
   const keys = listFormat ? refs.map((_, i) => i) : Object.keys(refs)
   const unused = keys.filter((k) => !used.has(k))
   const reused = listFormat ? keys.filter((k) => used.get(k) > 1) : []
@@ -114,6 +135,7 @@ for (const full of yamlFiles(contentDir)) {
     reused,
     inOrder,
     marked,
+    shown: rendered.map((r) => r.shown),
   }
 }
 for (const map of MAPS) {

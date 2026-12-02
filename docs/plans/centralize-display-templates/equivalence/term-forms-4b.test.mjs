@@ -23,6 +23,8 @@ const ref = (...segments) => {
   const parts = segments.map((s) => (typeof s === 'string' ? { kind: 'text', text: s } : s))
   return { targets: [...new Set(parts.filter((s) => s.kind === 'link').map((s) => s.target))], segments: parts }
 }
+// A reference that starts a sentence, which the dump's shown text capitalizes as the site does.
+const opening = (r) => ({ ...r, opensSentence: true })
 const TERM_ENTRIES = {
   glossaryOrder: ['kongruencia | t | congruence'],
   'glossaryRows /hu/t#congruence': [{ name: 'kongruencia' }],
@@ -33,13 +35,16 @@ const TERM_ENTRIES = {
 // parts: body text as strings, references as ref(...); one block per file.
 function dump(parts, owners = {}) {
   const refs = {}
-  let marked = '', n = 0
+  let marked = '', shown = '', n = 0
   for (const part of parts) {
-    if (typeof part === 'string') { marked += part; continue }
-    refs[`ref ${FILE}#${n++}`] = part
-    marked += part.segments.map((s) => (s.kind === 'link' ? `⟦${s.text}⟧` : s.text)).join('')
+    if (typeof part === 'string') { marked += part; shown += part; continue }
+    const { opensSentence, ...occurrence } = part
+    refs[`ref ${FILE}#${n++}`] = occurrence
+    const text = occurrence.segments.map((s) => (s.kind === 'link' ? `⟦${s.text}⟧` : s.text)).join('')
+    marked += text
+    shown += opensSentence ? text.replace(/^([\s⟦]*)(\S)/u, (_, lead, ch) => lead + ch.toUpperCase()) : text
   }
-  const file = { owner: `theorems:${SOURCE}`, occurrences: n, declared: [], unused: [], reused: [], inOrder: true, marked: [marked] }
+  const file = { owner: `theorems:${SOURCE}`, occurrences: n, declared: [], unused: [], reused: [], inOrder: true, marked: [marked], shown: [shown] }
   return { refs, files: { [FILE]: file }, owners: { ...TERM_ENTRIES, ...owners }, problems: [], registry: {} }
 }
 
@@ -264,4 +269,82 @@ test('the generator rejects an entry that is still to decide', () => {
   const { problems } = intendedChanges4b(dir)
   fs.rmSync(dir, { recursive: true })
   assert.equal(problems.length, 1)
+})
+
+const article = (reference, written, fixed) => ({ file: `content/${FILE}`, reference, written, article: fixed })
+const OSSZEADAS = 'definitions.osszeadas.terms.addition'
+
+test('a capital article that moves into a reference starting the sentence passes', () => {
+  const base = dump(['A ', ref(link('kongruencia')), ' teljesül.'])
+  const cand = dump([opening(ref('a ', link('kongruencia'))), ' teljesül.'])
+  assertPasses(run(base, cand), 'article moves into the reference')
+})
+
+test('a capital article that moves into a reference starting no sentence fails', () => {
+  const base = dump(['***Tétel:*** A ', ref(link('kongruencia')), ' teljesül.'])
+  const cand = dump(['***Tétel:*** ', ref('a ', link('kongruencia')), ' teljesül.'])
+  assertFails(run(base, cand), 'page text differs outside the listed fixes')
+})
+
+test('a listed article fix passes', () => {
+  const base = dump(['tartja a ', ref(link('összeadás', OSSZEADAS)), 't.'])
+  const cand = dump(['tartja ', ref('az ', link('összeadás', OSSZEADAS), 't'), '.'])
+  assertPasses(run(base, cand, { fixes: [article(0, 'a összeadást', 'az')] }), 'listed article fix')
+})
+
+test('a listed article that the candidate capitalizes at a sentence start passes', () => {
+  const base = dump(['az ', ref(link('egység')), ' kiszámítása'])
+  const cand = dump([opening(ref('az ', link('egység'))), ' kiszámítása'])
+  assertPasses(run(base, cand, { fixes: [article(0, 'az egység', 'az')] }), 'listed article fix')
+})
+
+test('a listed article fix the candidate does not make fails', () => {
+  const base = dump(['tartja a ', ref(link('összeadás', OSSZEADAS)), 't.'])
+  const cand = dump(['tartja ', ref('a ', link('összeadás', OSSZEADAS), 't'), '.'])
+  assertFails(run(base, cand, { fixes: [article(0, 'a összeadást', 'az')] }), 'intended entry not produced')
+})
+
+test('an article kept in the text lists no change', () => {
+  const d = dump(['így az ', ref(link('reflexív')), '.'])
+  const r = run(d, d, { fixes: [article(0, 'az reflexív', 'text')] })
+  assertPasses(r)
+  assert.deepEqual(r.report.intended, [])
+})
+
+test('the generator rejects an article entry whose written does not start with the article', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'term-forms-4b-'))
+  fs.writeFileSync(path.join(dir, 'migrate-term-forms.fixes.yaml'), JSON.stringify([article(0, 'összeadást', 'az')]))
+  fs.writeFileSync(path.join(dir, 'migrate-term-forms.variants.yaml'), '{}')
+  const { problems } = intendedChanges4b(dir)
+  fs.rmSync(dir, { recursive: true })
+  assert.equal(problems.length, 1)
+})
+
+const HATVANY = 'definitions.hatvany.terms.power'
+const derivedVariants = { [HATVANY]: { default: 'hatvany', variants: { hatvany: { canonical: 'hatvány' }, hatvanyozas: { canonical: 'hatványozás' } }, exact: { hatvány: { variant: 'hatvany', refs: 2, derived: ['hatvanyozas'] } } } }
+
+test('a link that grows over the letters after it to a derived variant passes', () => {
+  const base = dump(['A ', ref(link('hatvány', HATVANY)), 'ozás és a ', ref(link('hatvány', HATVANY)), 'a.'])
+  const cand = dump(['A ', ref(link('hatványozás', HATVANY)), ' és a ', ref(link('hatvány', HATVANY)), 'a.'])
+  assertPasses(run(base, cand, { variants: derivedVariants }), 'link grows over the letters after it to a variant word')
+})
+
+test('a link that grows to a word no variant has fails', () => {
+  const base = dump(['A ', ref(link('hatvány', HATVANY)), 'ozó.'])
+  const cand = dump(['A ', ref(link('hatványozó', HATVANY)), '.'])
+  assertFails(run(base, cand, { variants: derivedVariants }), 'link boundary changes outside the rules', 'intended entry not produced')
+})
+
+test('a link that grows to its own variant word passes for every reference of the row', () => {
+  const variants = { [KONGRUENCIA]: { default: 'v', variants: { v: { canonical: 'v' }, megoldasszamra: { canonical: 'megoldásszámra' } }, review: { '[megoldásszám]ra': { variant: 'megoldasszamra', refs: 1 } } } }
+  const base = dump(['Ez a ', ref(link('megoldásszám'), 'ra'), ' vonatkozik.'])
+  const cand = dump(['Ez a ', ref(link('megoldásszámra')), ' vonatkozik.'])
+  assertPasses(run(base, cand, { variants }), 'link grows over the letters after it to a variant word')
+})
+
+test('a split adds its new target to the reference panel titles', () => {
+  const titles = (targets) => ({ 'referencePanelTitles theorem:t': targets.map((t) => ({ target: `/hu/kb/${t}`, fqn: t, title: t })) })
+  const base = dump(['A ', ref(link('generált $I$ ideál', GENERALT)), ' elemei.'], titles([GENERALT]))
+  const cand = dump(['A ', ref(link('generált', GENERALT)), ' $I$ ', ref(link('ideál', IDEAL)), ' elemei.'], { ...splitBacklinks, ...titles([GENERALT, IDEAL]) })
+  assertPasses(run(base, cand, { fixes: [SPLIT] }), 'reference panels gain a split reference\'s new target')
 })

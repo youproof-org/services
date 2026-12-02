@@ -510,5 +510,162 @@
    "outside": "modulo $I$",
    "refs": 4
   }
+ ],
+ "articles": [
+  {
+   "file": "books/alice-es-bob/04-a-szamelmelet-alapjai/20-alice-bob-euler-es-fermat/02-kongruenciak-alapveto-tulajdonsagai.yaml",
+   "reference": 41,
+   "written": "a oszthatóságról",
+   "article": "az"
+  },
+  {
+   "file": "books/alice-es-bob/05-az-rsa-algoritmus-es-primteszteles/21-alice-es-bob-titkosit/04-az-ismetelt-negyzetreemelesek-modszere.yaml",
+   "reference": 55,
+   "written": "az Euler-féle $\\varphi$-függvény",
+   "article": "az"
+  },
+  {
+   "file": "books/alice-es-bob/06-csoportelmelet-es-alkalmazasai/26-alice-es-bob-atlepi-a-celvonalat/04-polinomok-gyokei.yaml",
+   "reference": 41,
+   "written": "a oszthatósági relációban",
+   "article": "az"
+  },
+  {
+   "file": "knowledge-base/absztrakt-algebra/csoportelmelet/theorems/csoportok-direkt-szorzata.yaml",
+   "reference": 9,
+   "written": "az művelettel",
+   "article": "a"
+  },
+  {
+   "file": "knowledge-base/primalitas/remarks/miller-rabin-tanuk-szama-javitas-megjegyzes.yaml",
+   "reference": 10,
+   "written": "a összetett",
+   "article": "az"
+  },
+  {
+   "file": "knowledge-base/szamelmeleti-alapok/oszthatosag/proofs/abszolutertek-euklideszi-norma-bizonyitas.yaml",
+   "reference": 31,
+   "written": "a euklidészi függvényre",
+   "article": "az"
+  },
+  {
+   "file": "knowledge-base/szamelmeleti-alapok/oszthatosag/proofs/abszolutertek-euklideszi-norma-bizonyitas.yaml",
+   "reference": 42,
+   "written": "a euklidészi függvényre",
+   "article": "az"
+  },
+  {
+   "file": "knowledge-base/szamelmeleti-alapok/oszthatosag/proofs/abszolutertek-euklideszi-norma-bizonyitas.yaml",
+   "reference": 52,
+   "written": "a euklidészi függvényre",
+   "article": "az"
+  },
+  {
+   "file": "knowledge-base/szamelmeleti-alapok/oszthatosag/proofs/abszolutertek-euklideszi-norma-bizonyitas.yaml",
+   "reference": 63,
+   "written": "a euklidészi függvényre",
+   "article": "az"
+  },
+  {
+   "file": "knowledge-base/szamelmeleti-alapok/oszthatosag/theorems/asszocialtsag-tulajdonsagai.yaml",
+   "reference": 4,
+   "written": "a ellentettképzés",
+   "article": "az"
+  },
+  {
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/proofs/termeszetes-szamok-beagyazasa-rendezestarto-bizonyitas.yaml",
+   "reference": 2,
+   "written": "a összeadást",
+   "article": "az"
+  },
+  {
+   "file": "knowledge-base/szamrendszerek/termeszetes-szamok/proofs/termeszetes-szamok-beagyazasa-rendezestarto-bizonyitas.yaml",
+   "reference": 11,
+   "written": "a összeadást",
+   "article": "az"
+  }
+ ],
+ "linkGrowths": [
+  {
+   "target": "definitions.egesz-kitevos-hatvany.terms.powers-with-integer-exponent",
+   "linkText": "[hatványá]nak",
+   "words": [
+    "hatványának"
+   ],
+   "refs": 1
+  },
+  {
+   "target": "definitions.egesz-kitevos-hatvany.terms.powers-with-integer-exponent",
+   "linkText": "egész kitevős hatvány",
+   "words": [
+    "egész kitevős hatványozás"
+   ]
+  },
+  {
+   "target": "definitions.egesz-kitevos-hatvany.terms.powers-with-integer-exponent",
+   "linkText": "hatvány",
+   "words": [
+    "hatványozás",
+    "hatványoz"
+   ]
+  },
+  {
+   "target": "definitions.egesz-szamok-halmaza.terms.represents",
+   "linkText": "reprezentál",
+   "words": [
+    "reprezentálható"
+   ]
+  },
+  {
+   "target": "definitions.egyseg.terms.unit",
+   "linkText": "egység",
+   "words": [
+    "egységszeres"
+   ]
+  },
+  {
+   "target": "definitions.halmazok-direkt-szorzata.terms.component-of-pair",
+   "linkText": "komponens",
+   "words": [
+    "komponensenként"
+   ]
+  },
+  {
+   "target": "definitions.linearis-kongruenciak.terms.number-of-solutions-of-linear-congruence",
+   "linkText": "[megoldásszám]ra",
+   "words": [
+    "megoldásszámra"
+   ],
+   "refs": 1
+  },
+  {
+   "target": "definitions.peano-axiomarendszer.terms.successor",
+   "linkText": "rákövetkező",
+   "words": [
+    "rákövetkezőség"
+   ]
+  },
+  {
+   "target": "definitions.relativ-primek.terms.coprime",
+   "linkText": "relatív prím",
+   "words": [
+    "relatív prímség"
+   ]
+  },
+  {
+   "target": "definitions.reszhalmaz.terms.contains",
+   "linkText": "tartalmaz",
+   "words": [
+    "tartalmazó"
+   ]
+  },
+  {
+   "target": "theorems.hatvanyozas-azonossagai.terms.powers-in-rings",
+   "linkText": "hatvány",
+   "words": [
+    "hatványozás",
+    "hatványoz"
+   ]
+  }
  ]
 }

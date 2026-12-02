@@ -7,8 +7,9 @@
 //         an entry the candidate doesn't show fails too.
 // term-forms-4a: everything identical, including every term's glossary rows, term panel title
 //         and DefinedTerm name and alternateName; the intended-changes file must be empty.
-// term-forms-4b: CONTENT_SCRIPTS=<content checkout>/scripts. Page text identical except the listed
-//         typo fixes; link boundaries, moved parameters and split references checked by rule; the
+// term-forms-4b: CONTENT_SCRIPTS=<content checkout>/scripts. Page text, as the site capitalizes it,
+//         identical except the listed typo and article fixes; link boundaries, moved parameters,
+//         links that grow to a variant word and split references checked by rule; the
 //         intended-changes file must be what make-intended-changes-4b.mjs writes from CONTENT_SCRIPTS.
 import fs from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
@@ -38,7 +39,7 @@ if (termForms4b) {
     if (!isDeepStrictEqual(changes, termForms4bListed)) unexpected('the intended changes are not what make-intended-changes-4b.mjs writes from CONTENT_SCRIPTS', { file: manifestFile })
   }
 }
-const tf4b = { fixes: [], linkTextFixes: [], splits: [], parameters: [], ...termForms4bListed }
+const tf4b = { fixes: [], linkTextFixes: [], splits: [], parameters: [], articles: [], linkGrowths: [], ...termForms4bListed }
 // term-forms-4b: per entry id, how many places the candidate shows it at, and how many the base has.
 const produced4b = new Map(), found4b = new Map()
 const bump4b = (counts, id) => counts.set(id, (counts.get(id) ?? 0) + 1)
@@ -51,6 +52,16 @@ const unbracket = (s) => s.replace(/[[\]]/g, '')
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const itemText = (o) => (o.segments.length === 1 && o.segments[0].kind === 'link' ? o.segments[0].text : markedOf(o))
 const fixId = (f) => `fix ${f.file}#${f.reference}`
+const articleId = (a) => `article ${a.file}#${a.reference}`
+const lowerHu = (s) => s.toLocaleLowerCase('hu')
+const LENGTHENED = { a: 'á', e: 'é' }
+const isWordOrLengthened = (link, word) => {
+  const l = lowerHu(link), w = lowerHu(word)
+  return l === w || (LENGTHENED[w.slice(-1)] !== undefined && l === w.slice(0, -1) + LENGTHENED[w.slice(-1)])
+}
+// `s` stands at `pos` of `text`, its first letter in either case, as a sentence start may show it.
+const standsAt = (text, s, pos) => s !== '' && lowerHu(text.charAt(pos)) === lowerHu(s.charAt(0)) && text.startsWith(s.slice(1), pos + 1)
+const inCaseOf = (shown, s) => (shown !== shown.toLowerCase() ? s.charAt(0).toUpperCase() + s.slice(1) : s)
 const splitId = (s) => `split ${s.file}#${s.reference}`
 const rowId = (kind, r) => `${kind} ${r.target} '${r.linkText}'`
 const rowOf = (rows, o) => (o.targets.length === 1 ? rows.find((r) => r.target === o.targets[0] && r.linkText === itemText(o)) : undefined)
@@ -342,7 +353,7 @@ for (const key of new Set([...otherKeys(base), ...otherKeys(cand)])) {
     continue
   }
   if (termForms4b && key.startsWith('structuredData ') && structuredDataFollows4b(key, a, b)) { intended('structured data follows a typo fix or a split reference', d); continue }
-  if (termForms4b && /^referencePanels(Titles)? /.test(key) && panelsFollowSplit(key, a, b)) { intended('reference panels gain a split reference\'s new target', d); continue }
+  if (termForms4b && /^referencePanel(s|Titles) /.test(key) && panelsFollowSplit(key, a, b)) { intended('reference panels gain a split reference\'s new target', d); continue }
   if (termForms) { unexpected(TERM_ENTRY_DIFFERS[key.split(' ')[0]] ?? 'entry differs', d); continue }
   if (claimNouns && key.startsWith('kbClaimTitles ')) { claimTitlesFollowRule(key, a, b); continue }
   if (claimNouns && key.startsWith('referencePanelTitles ')) { referenceClaimTitlesFollowRule(key, a, b); continue }
@@ -564,7 +575,7 @@ if (claimNouns) {
 // ── term-forms-4b ──
 // The file's text with whitespace collapsed and every link as a span of it, in order.
 function linkStream(dump, file, occs) {
-  const raw = collapse(fileText(dump.files[file]))
+  const raw = collapse((dump.files[file].shown ?? dump.files[file].marked).join('\n¶\n'))
   const spans = occs.flatMap((o, occurrence) => o.segments.filter((s) => s.kind === 'link').map((s) => ({ occurrence, target: s.target, href: s.href, kbHref: s.kbHref })))
   let text = '', k = 0, open = 0
   for (const ch of raw) {
@@ -577,18 +588,21 @@ function linkStream(dump, file, occs) {
 
 // The base text with each edit's written replaced by its fix. The fixed link then spans the
 // whole fixed word, and the boundary rule applies to it as to any other link.
+// An article edit replaces the article and the space right before its link, and moves the link.
 function applyEdits(stream, edits) {
   let text = stream.text
   const spans = stream.spans.map((x) => ({ ...x }))
   const misplaced = []
-  for (const e of [...edits].sort((x, y) => stream.spans[y.link].start - stream.spans[x.link].start)) {
+  const startOf = (e, s) => s[e.link].start - (e.kind === 'article' ? e.written.length : 0)
+  for (const e of [...edits].sort((x, y) => startOf(y, stream.spans) - startOf(x, stream.spans))) {
     const at = spans[e.link]
-    if (!text.startsWith(e.written, at.start)) { misplaced.push(e); continue }
-    const delta = e.fix.length - e.written.length
-    text = text.slice(0, at.start) + e.fix + text.slice(at.start + e.written.length)
-    for (const x of spans) if (x !== at && x.start >= at.start + e.written.length) { x.start += delta; x.end += delta }
-    at.end = at.start + e.fix.length
-    at.edit = e
+    const pos = startOf(e, spans)
+    if (e.kind === 'article' ? !text.startsWith(e.written, pos) : !standsAt(text, e.written, pos)) { misplaced.push(e); continue }
+    const fix = e.kind === 'article' ? e.fix : inCaseOf(text.charAt(pos), e.fix)
+    const delta = fix.length - e.written.length
+    text = text.slice(0, pos) + fix + text.slice(pos + e.written.length)
+    for (const x of spans) if (x !== at && x.start >= pos + e.written.length) { x.start += delta; x.end += delta }
+    if (e.kind === 'article') { at.start += delta; at.end += delta; at.articleEdit = e } else { at.end = at.start + fix.length; at.edit = e }
   }
   return { text, spans, misplaced }
 }
@@ -613,7 +627,6 @@ function compareTermForms4bFile(file, bOcc, cOcc) {
     edits.push({ link: firstLink(r), written: unbracket(row.linkText), fix: row.fix, id: rowId('link text fix', row), reference: r })
   })
   edits.forEach((e, k) => { if (edits.findIndex((x) => x.link === e.link) !== k) unexpected('two fixes for one reference', { file, reference: e.reference }) })
-  fixesByFile.set(file, edits)
 
   const splits = new Map(tf4b.splits.filter((s) => s.file === file).map((s) => [s.reference, s]))
   for (const s of splits.values()) if (s.reference >= bOcc.length) unexpected('split reference not in the base', { file, reference: s.reference })
@@ -623,8 +636,21 @@ function compareTermForms4bFile(file, bOcc, cOcc) {
   const candPosition = []
   for (let r = 0, shift = 0; r < bOcc.length; r++) { candPosition[r] = r + shift; if (splits.has(r)) shift++ }
 
+  // The article the template renders is capitalized where the candidate's reference starts a sentence.
+  const candLinks = (p) => cs.spans.filter((x) => x.occurrence === p)
+  for (const a of tf4b.articles.filter((a) => a.file === file)) {
+    const link = firstLink(a.reference)
+    if (link === -1) { unexpected('article reference has no link in the base', { file, reference: a.reference }); continue }
+    const written = `${a.written.split(' ')[0]} `
+    const candLink = candLinks(candPosition[a.reference])[0]
+    const shownArticle = candLink ? cs.text.slice(candLink.start - a.article.length - 1, candLink.start - 1) : a.article
+    const fix = `${inCaseOf(shownArticle.charAt(0), a.article)} `
+    edits.push({ kind: 'article', link, written, fix, id: articleId(a), reference: a.reference, phrase: { written: a.written, fix: `${a.article} ${a.written.split(' ').slice(1).join(' ')}` } })
+  }
+  fixesByFile.set(file, edits)
+
   const applied = applyEdits(bs, edits)
-  for (const e of applied.misplaced) unexpected('fix written is not at its reference in the base', { file, reference: e.reference, written: e.written, base: bs.text.slice(bs.spans[e.link].start, bs.spans[e.link].start + e.written.length + 20) })
+  for (const e of applied.misplaced) unexpected(e.kind === 'article' ? 'article written is not right before its reference in the base' : 'fix written is not at its reference in the base', { file, reference: e.reference, written: e.written, base: bs.text.slice(bs.spans[e.link].start, bs.spans[e.link].start + e.written.length + 20) })
   if (applied.text !== cs.text) {
     const unproduced = cs.text === bs.text ? edits : edits.filter((e) => applyEdits(bs, edits.filter((x) => x !== e)).text === cs.text)
     if (unproduced.length) for (const e of unproduced) unexpected('listed fix not produced', { file, reference: e.reference, written: e.written, fix: e.fix })
@@ -644,6 +670,8 @@ function compareTermForms4bFile(file, bOcc, cOcc) {
     const cl = cs.spans.filter((x) => x.occurrence === p)
     if (bl.length !== cl.length) { unexpected('link count of a reference differs', { file, position: r, before: markedOf(bOcc[r]), after: markedOf(cOcc[p]) }); continue }
     const parameter = parameters[r]
+    const growth = rowOf(tf4b.linkGrowths, bOcc[r])
+    if (growth) bump4b(found4b, rowId('link growth', growth))
     bl.forEach((x, k) => {
       const y = cl[k]
       const d = { file, position: r, before: describe(x, applied.text), after: describe(y, cs.text) }
@@ -659,13 +687,19 @@ function compareTermForms4bFile(file, bOcc, cOcc) {
         if (moved) { bump4b(produced4b, rowId('parameter', parameter)); intended('parameter moves out of the link', { ...d, outside }) }
         else unexpected(x.start === y.start && x.end === y.end ? 'listed parameter move not produced' : 'listed parameter move renders otherwise', { ...d, outside })
       } else if (x.start !== y.start || x.end !== y.end) {
+        const grown = growth && k === 0 && y.start === x.start && y.end > x.end && WORD_ENDING.test(cs.text.slice(x.end, y.end))
         if (inside && pre === '' && WORD_ENDING.test(post)) intended('link boundary moves: the ending follows the link', d)
+        else if (grown && growth.words.some((w) => isWordOrLengthened(cs.text.slice(y.start, y.end), w))) { bump4b(produced4b, rowId('link growth', growth)); intended('link grows over the letters after it to a variant word', { ...d, words: growth.words }) }
         else unexpected('link boundary changes outside the rules', d)
       }
     })
     const lead = (o) => (o.segments[0]?.kind === 'text' ? o.segments[0].text : '')
     if (lead(bOcc[r]) !== lead(cOcc[p])) {
-      if (lead(bOcc[r]) === '' && /^az? $/i.test(lead(cOcc[p]))) intended('article moves into the reference', { file, position: r, article: lead(cOcc[p]) })
+      const articleEdit = bl[0]?.articleEdit
+      if (lead(bOcc[r]) === '' && /^az? $/i.test(lead(cOcc[p]))) {
+        if (articleEdit) { bump4b(produced4b, articleEdit.id); intended('listed article fix', { file, position: r, written: articleEdit.phrase.written, fix: articleEdit.phrase.fix }) }
+        else intended('article moves into the reference', { file, position: r, article: lead(cOcc[p]) })
+      }
       else unexpected('the text a reference renders before its link changes', { file, position: r, before: markedOf(bOcc[r]), after: markedOf(cOcc[p]) })
     }
   }
@@ -755,7 +789,7 @@ function structuredDataFollows4b(key, a, b) {
   return a['@graph'].every((ga, i) => {
     const gb = b['@graph'][i]
     let x = (ga.description ?? '').replace(/…$/, '')
-    for (const e of edits) x = x.split(e.written).join(e.fix)
+    for (const e of edits) x = x.split((e.phrase ?? e).written).join((e.phrase ?? e).fix)
     const y = (gb.description ?? '').replace(/…$/, '')
     const ca = (ga.citation ?? []).map((c) => c['@id']), cb = (gb.citation ?? []).map((c) => c['@id'])
     const citationsOk = ca.every((c) => cb.includes(c)) && cb.filter((c) => !ca.includes(c)).every((c) => [...hrefs].some((h) => c.endsWith(h)))
@@ -769,12 +803,14 @@ if (termForms4b) {
     ...tf4b.splits.map((s) => [splitId(s), 1]),
     ...tf4b.linkTextFixes.map((r) => [rowId('link text fix', r), r.refs]),
     ...tf4b.parameters.map((r) => [rowId('parameter', r), r.refs]),
+    ...tf4b.articles.map((a) => [articleId(a), 1]),
+    ...tf4b.linkGrowths.map((r) => [rowId('link growth', r), r.refs ?? 'some']),
   ]
+  const isProduced = (id, refs) => (refs === 'some' ? (produced4b.get(id) ?? 0) > 0 : produced4b.get(id) === refs)
   for (const [id, refs] of expected) {
-    const n = produced4b.get(id) ?? 0
-    if (n !== refs) unexpected('intended entry not produced', { entry: id, produced: n, listed: refs, inBase: found4b.get(id) })
+    if (!isProduced(id, refs)) unexpected('intended entry not produced', { entry: id, produced: produced4b.get(id) ?? 0, listed: refs, inBase: found4b.get(id) })
   }
-  report.info.push({ what: 'term-forms-4b entries', listed: expected.length, produced: expected.filter(([id, refs]) => produced4b.get(id) === refs).length })
+  report.info.push({ what: 'term-forms-4b entries', listed: expected.length, produced: expected.filter(([id, refs]) => isProduced(id, refs)).length })
 }
 
 const tally = (list) => Object.entries(list.reduce((m, x) => ((m[x.what] = (m[x.what] ?? 0) + 1), m), {}))

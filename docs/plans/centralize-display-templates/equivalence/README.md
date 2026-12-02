@@ -6,7 +6,7 @@ which keyed a reference by its name and can't follow a reference that has no nam
 
 | File | What it does |
 |---|---|
-| `layer1.mjs` | Dumps every reference occurrence keyed by source file and position (`ref <file>#<n>`, the n-th token the site reads in the file), with its targets and resolved segments, each file's text with the references filled in, the backlink trees, and per knowledge-base node the label, title, row lines, reference panel order and titles, claim panel titles and structured data, and per term its glossary rows, term panel title and `DefinedTerm` name and `alternateName`. It also records the label registry's claim type. |
+| `layer1.mjs` | Dumps every reference occurrence keyed by source file and position (`ref <file>#<n>`, the n-th token the site reads in the file), with its targets and resolved segments, each file's text with the references filled in (`marked`, and `shown` with a reference that starts a sentence capitalized), the backlink trees, and per knowledge-base node the label, title, row lines, reference panel order and titles, claim panel titles and structured data, and per term its glossary rows, term panel title and `DefinedTerm` name and `alternateName`. It also records the label registry's claim type. |
 | `layer1-diff.mjs` | Compares two dumps. `step4`: occurrences and texts identical except the entries in `step4-intended-changes.json`, backlink counts checked by rule in both builds. `step4a`: the differences are exactly the step 4a manifest's places, backlinks identical. `claim-nouns`: see [Claim noun registry](#claim-noun-registry). `term-forms-4a`: see [Term forms, step 4a](#term-forms-step-4a). `term-forms-4b`: see [Term forms, step 4b](#term-forms-step-4b). |
 | `step4-intended-changes.json` | The one step 4 text change the migration recorded: a lemma's inessive taken from the label. |
 | `term-forms-4b.test.mjs` | Runs the `term-forms-4b` mode on small synthetic dumps and content data. |
@@ -170,9 +170,13 @@ the file can't drift from the data the rewrite reads.
 | `linkTextFixes` | a review row of the variants file with `fix` | The same, for every base reference of the term whose item text is the row's link text. The number of them must be the row's `refs`. |
 | `splits` | a `split` entry of the fixes file | The base link's text is `written`. The candidate has two references in its place, with the entry's targets, and each link starts where its slot in `split` starts and ends inside it, with only letters or a hyphen after it. |
 | `parameters` | a review row of the variants file with `math: parameter`, except `keep-text` rows | The candidate's link is the base link without `outside`. `outside` stands in the text before the link, or after the link and its ending. The number of base references must be the row's `refs`, and each one must move. |
+| `articles` | an `article` entry of the fixes file with `a` or `az` | The base text right before the reference's link is the first word of `written` and a space. The candidate's reference begins with `article`, capitalized where it starts a sentence. An entry with `article: text` keeps the article in the text and lists nothing. |
+| `linkGrowths` | a row of the variants file with `derived`, or whose variant's word is its link text and more (`[megoldásszám]ra` as `megoldásszámra`) | The candidate's link starts where the base link starts and grows over letters right after it, to one of `words` or its stem with a final a or e lengthened. With `refs` every base reference of the row grows; without, at least one does. |
 
 Everything else follows one rule: the page text, with whitespace collapsed, is the base's with the
-fixes applied, and every link has the same target and hrefs. A link may only shrink to a part that
+fixes applied, and every link has the same target and hrefs. The page text is each file's `shown`
+text, where `layer1.mjs` capitalizes a reference that starts a sentence as `InlineText` does, so a
+capital `A` that moves from the text into a reference at a sentence start reads the same. A link may only shrink to a part that
 starts where it starts, with only letters or a hyphen after it (`[kongruenciát]` becomes `[kongruenciá]t`).
 A link that grows, starts elsewhere or drops a word fails. A reference may also begin with the
 article that stood before its token, as a `the-term-label` template renders it.
