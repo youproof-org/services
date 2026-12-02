@@ -62,6 +62,24 @@ test('a reference and a term become the words they display', () => {
   assert.equal(excerpt, 'Legyen R egy gyűrű, amelyben van egység.')
 })
 
+test('a reference that starts a sentence is capitalized, as the page shows it', () => {
+  const excerpt = kbExcerpt(
+    node([narrative('[0] definíciója szerint igaz. [1] is, és [2] is.')], {
+      references: [external('a 17.17. Definíció'), external('az egységelem'), external('a gyűrű')],
+    }),
+  )
+  assert.equal(excerpt, 'A 17.17. Definíció definíciója szerint igaz. Az egységelem is, és a gyűrű is.')
+})
+
+test('a reference after a bold run starts no sentence, and one opening a bold run that does is capitalized', () => {
+  const excerpt = kbExcerpt(
+    node([narrative('***Tétel:*** [0] teljesül. **[1] is** igaz.')], {
+      references: [external('a reláció'), external('az unió')],
+    }),
+  )
+  assert.equal(excerpt, 'Tétel: a reláció teljesül. Az unió is igaz.')
+})
+
 test('a display form is itself markup: its own math and emphasis are resolved too', () => {
   const excerpt = kbExcerpt(
     node([narrative('Tekintsük a [0] gyűrűt.')], {
