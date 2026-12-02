@@ -7,9 +7,10 @@ which keyed a reference by its name and can't follow a reference that has no nam
 | File | What it does |
 |---|---|
 | `layer1.mjs` | Dumps every reference occurrence keyed by source file and position (`ref <file>#<n>`, the n-th token the site reads in the file), with its targets and resolved segments, each file's text with the references filled in (`marked`, and `shown` with a reference that starts a sentence capitalized), the backlink trees, and per knowledge-base node the label, title, row lines, reference panel order and titles, claim panel titles and structured data, and per term its glossary rows, term panel title and `DefinedTerm` name and `alternateName`. It also records the label registry's claim type. |
-| `layer1-diff.mjs` | Compares two dumps. `step4`: occurrences and texts identical except the entries in `step4-intended-changes.json`, backlink counts checked by rule in both builds. `step4a`: the differences are exactly the step 4a manifest's places, backlinks identical. `claim-nouns`: see [Claim noun registry](#claim-noun-registry). `term-forms-4a`: see [Term forms, step 4a](#term-forms-step-4a). `term-forms-4b`: see [Term forms, step 4b](#term-forms-step-4b). |
+| `layer1-diff.mjs` | Compares two dumps. `step4`: occurrences and texts identical except the entries in `step4-intended-changes.json`, backlink counts checked by rule in both builds. `step4a`: the differences are exactly the step 4a manifest's places, backlinks identical. `claim-nouns`: see [Claim noun registry](#claim-noun-registry). `term-forms-4a`: see [Term forms, step 4a](#term-forms-step-4a). `term-forms-4b`: see [Term forms, step 4b](#term-forms-step-4b). `term-variants-audit`: see [Term variants audit](#term-variants-audit). |
 | `step4-intended-changes.json` | The one step 4 text change the migration recorded: a lemma's inessive taken from the label. |
 | `term-forms-4b.test.mjs` | Runs the `term-forms-4b` mode on small synthetic dumps and content data. |
+| `term-variants-audit.test.mjs` | Runs the `term-variants-audit` mode on small synthetic dumps and audit data. |
 | `layer2-classify.mjs` | Sorts the files of a `layer2.mjs` report into kinds of difference and lists the rest. |
 | `scss-stub.mjs` | Lets `layer1.mjs` load `ReferencePanel.tsx`, which imports a CSS module. |
 
@@ -218,3 +219,41 @@ OUT_A=$W/out-base OUT_B=$W/out-cand node layer2-classify.mjs $W/l2.json step4a $
 Layer 2 applies each fix everywhere on a page, not at its reference, and has no rule for a split.
 The three pages with a split link a target they didn't link before, so they and their payloads
 stay unexplained. Read them: layer 1 checks the splits, the link boundaries and the term entries.
+
+## Term variants audit
+
+The content repo's term variants audit merges variants that are an inflected, conjugated or
+cut-off form of a word into the variant of the word itself, and moves their references to the
+lemma variant and the template of their form. `layer1-diff.mjs` checks it in a
+`term-variants-audit` mode: the `term-forms-4b` rules, with its own intended changes. Those are in
+[`centralize-term-forms/intended-changes-audit.json`](../../centralize-term-forms/intended-changes-audit.json),
+which `centralize-term-forms/make-intended-changes-audit.mjs` writes from the review the audit
+drafted, `scripts/audit-term-variants.review.yaml`, and the answers that decided it,
+`scripts/audit-term-variants.answers.json`. As in step 4b, the mode runs the generator on
+`CONTENT_SCRIPTS` and fails when the result isn't the file.
+
+| Entry | From | Rule |
+|---|---|---|
+| `fixes` | a misspelled form whose review decision is `fix` | As the step 4b `fixes`, at each reference the review lists for the form. |
+| `headwords` | an accepted merge that changes the default, or merges a synonym into a new variant | The old word becomes the new one, as a whole string, in the term's glossary rows, term panel title, `DefinedTerm` and the reference panel titles that name it, and in the structured data. In the glossary order, only the term's own row is renamed, and the rows may reorder. Each headword must show in the term's glossary rows. |
+| `linkGrowths` | an accepted reference whose base link ends inside the word its new form links, as a cut-off stem does (`[gyűrűaxióm]a` as `[gyűrűaxióma]`) | As the step 4b `linkGrowths`, with `refs`. |
+| `quoteMoves` | a hand-written answer with `wrap`, whose quoted variants merge into a plain one | Every base reference of the term whose link is wrapped in the quote: the candidate's link starts after the opening quote and ends inside the word, with only letters and the closing quote after it. With `article`, a reference that rendered the article before its link renders it no more, and the article stands in the text. |
+
+The page text must be identical apart from the fixes, and every other link must keep to the
+boundary rule. A rejected term lists nothing, so any change to it fails.
+
+| Run | Base | Candidate |
+|---|---|---|
+| Term variants audit | services `centralize-term-forms` + content `1072d49` | services `centralize-term-forms` + content `6ad588a` |
+
+The base content is the commit before the rewrite. Export it with `git archive` and run
+`layer1.mjs` on each content tree as above, from the services checkout's `apps/website`.
+
+```sh
+P=../../centralize-term-forms
+node $P/make-intended-changes-audit.mjs $C/scripts $P/intended-changes-audit.json
+CONTENT_SCRIPTS=$C/scripts node layer1-diff.mjs $W/l1-base.json $W/l1-cand.json term-variants-audit $P/intended-changes-audit.json $W/l1-report.json
+# control: fails only with "not produced" entries, the fixes and the quote moves
+CONTENT_SCRIPTS=$C/scripts node layer1-diff.mjs $W/l1-base.json $W/l1-base.json term-variants-audit $P/intended-changes-audit.json
+node --test term-variants-audit.test.mjs
+```

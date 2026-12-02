@@ -1,4 +1,4 @@
-// node layer1-diff.mjs <base.json> <cand.json> step4|step4a|claim-nouns|term-forms-4a|term-forms-4b [manifest.json] [report.json]
+// node layer1-diff.mjs <base.json> <cand.json> step4|step4a|claim-nouns|term-forms-4a|term-forms-4b|term-variants-audit [manifest.json] [report.json]
 // step4:  every occurrence, every file's text and every other entry identical; backlink counts
 //         checked by rule. A pre-cleanup base also shows the removed and retargeted references.
 // step4a: differences exactly the manifest's places; backlinks identical.
@@ -11,6 +11,10 @@
 //         identical except the listed typo and article fixes; link boundaries, moved parameters,
 //         links that grow to a variant word and split references checked by rule; the
 //         intended-changes file must be what make-intended-changes-4b.mjs writes from CONTENT_SCRIPTS.
+// term-variants-audit: the term-forms-4b rules, with the intended changes of
+//         make-intended-changes-audit.mjs; a listed headword may change in the glossary, the term
+//         panel, the DefinedTerm and the reference panel titles, and a listed term's quotes may
+//         move out of its links into the text, with the article its reference rendered.
 import fs from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 const [baseFile, candFile, mode, manifestFile, reportFile] = process.argv.slice(2)
@@ -19,7 +23,8 @@ const base = read(baseFile), cand = read(candFile)
 const claimNouns = mode === 'claim-nouns' ? read(manifestFile) : null
 const termForms4a = mode === 'term-forms-4a'
 const termForms4aListed = termForms4a ? read(manifestFile) : null
-const termForms4b = mode === 'term-forms-4b'
+const termVariantsAudit = mode === 'term-variants-audit'
+const termForms4b = mode === 'term-forms-4b' || termVariantsAudit
 const termForms = termForms4a || termForms4b
 const termForms4bListed = termForms4b ? read(manifestFile) : null
 const manifest = claimNouns || termForms ? [] : manifestFile && manifestFile !== '-' ? read(manifestFile) : []
@@ -31,15 +36,16 @@ if (termForms4a) {
   else for (const entry of termForms4aListed) unexpected('term-forms-4a lists an intended change, and step 4a allows none', { entry })
 }
 if (termForms4b) {
-  if (!process.env.CONTENT_SCRIPTS) unexpected('term-forms-4b needs CONTENT_SCRIPTS, the content checkout\'s scripts folder', {})
+  if (!process.env.CONTENT_SCRIPTS) unexpected(`${mode} needs CONTENT_SCRIPTS, the content checkout's scripts folder`, {})
   else {
-    const { intendedChanges4b } = await import('../../centralize-term-forms/make-intended-changes-4b.mjs')
-    const { changes, problems } = intendedChanges4b(process.env.CONTENT_SCRIPTS)
+    const generator = termVariantsAudit ? 'make-intended-changes-audit.mjs' : 'make-intended-changes-4b.mjs'
+    const module = await import(`../../centralize-term-forms/${generator}`)
+    const { changes, problems } = (termVariantsAudit ? module.intendedChangesAudit : module.intendedChanges4b)(process.env.CONTENT_SCRIPTS)
     for (const p of problems) unexpected('content data problem', { detail: p })
-    if (!isDeepStrictEqual(changes, termForms4bListed)) unexpected('the intended changes are not what make-intended-changes-4b.mjs writes from CONTENT_SCRIPTS', { file: manifestFile })
+    if (!isDeepStrictEqual(changes, termForms4bListed)) unexpected(`the intended changes are not what ${generator} writes from CONTENT_SCRIPTS`, { file: manifestFile })
   }
 }
-const tf4b = { fixes: [], linkTextFixes: [], splits: [], parameters: [], articles: [], linkGrowths: [], ...termForms4bListed }
+const tf4b = { fixes: [], linkTextFixes: [], splits: [], parameters: [], articles: [], linkGrowths: [], headwords: [], quoteMoves: [], ...termForms4bListed }
 // term-forms-4b: per entry id, how many places the candidate shows it at, and how many the base has.
 const produced4b = new Map(), found4b = new Map()
 const bump4b = (counts, id) => counts.set(id, (counts.get(id) ?? 0) + 1)
@@ -64,7 +70,17 @@ const standsAt = (text, s, pos) => s !== '' && lowerHu(text.charAt(pos)) === low
 const inCaseOf = (shown, s) => (shown !== shown.toLowerCase() ? s.charAt(0).toUpperCase() + s.slice(1) : s)
 const splitId = (s) => `split ${s.file}#${s.reference}`
 const rowId = (kind, r) => `${kind} ${r.target} '${r.linkText}'`
-const rowOf = (rows, o) => (o.targets.length === 1 ? rows.find((r) => r.target === o.targets[0] && r.linkText === itemText(o)) : undefined)
+const isTarget = (fqn, target) => fqn === target || fqn.endsWith(`.${target}`)
+const rowOf = (rows, o) => (o.targets.length === 1 ? rows.find((r) => isTarget(o.targets[0], r.target) && r.linkText === itemText(o)) : undefined)
+const headwordId = (h) => `headword ${h.term} '${h.before}'`
+const quoteId = (q) => `quotes ${q.term}`
+// A listed quote move: the reference's single link is the term's word in its quotes.
+const quoteMoveOf = (o) => {
+  const link = o.segments.filter((s) => s.kind === 'link')
+  return o.targets.length === 1 && link.length === 1
+    ? tf4b.quoteMoves.find((q) => isTarget(o.targets[0], q.term) && link[0].text.startsWith(q.quote) && link[0].text.endsWith(q.quote))
+    : undefined
+}
 
 const REFLEXIVE_FROM = 'definitions.reflexiv-relacio.terms.reflexive-relation'
 const REFLEXIVE_TO = 'definitions.reflexiv-relacio'
@@ -324,6 +340,7 @@ for (const key of new Set([...backlinkKeys(base), ...backlinkKeys(cand)])) {
 if (mode === 'step4') report.info.push({ what: 'backlink lists whose counts change (checked by rule above)', countOnly: countChanges, countAndOrder: orderChanges })
 
 // ── Other entries: labels, titles, row lines, reference panels, structured data ──
+const HEADWORD_KEYS = /^(glossaryOrder$|glossaryRows |termPanelTitle |definedTerm |referencePanelTitles |structuredData )/
 const TERM_ENTRY_DIFFERS = {
   glossaryOrder: 'glossary row order differs',
   glossaryRows: 'glossary rows of a term differ',
@@ -347,6 +364,11 @@ for (const key of new Set([...otherKeys(base), ...otherKeys(cand)])) {
   const a = withoutDates(base.owners[key]), b = withoutDates(cand.owners[key])
   if (isDeepStrictEqual(a, b)) continue
   const d = { key, before: a, after: b }
+  if (termVariantsAudit && HEADWORD_KEYS.test(key)) {
+    const renamed = withHeadwords(key, a)
+    const same = key === 'glossaryOrder' ? isDeepStrictEqual([...(renamed ?? [])].sort(), [...(b ?? [])].sort()) : isDeepStrictEqual(renamed, b)
+    if (same || (key.startsWith('structuredData ') && structuredDataFollows4b(key, renamed, b))) { intended('a merge changes a word the glossary shows', d); continue }
+  }
   if (termForms && key === 'glossaryOrder') {
     const at = (a ?? []).findIndex((row, k) => row !== b?.[k])
     unexpected(TERM_ENTRY_DIFFERS.glossaryOrder, { key, firstDifference: at, before: a?.slice(at, at + 5), after: b?.slice(at, at + 5), rows: [a?.length, b?.length] })
@@ -367,6 +389,29 @@ for (const key of new Set([...otherKeys(base), ...otherKeys(cand)])) {
   }
   else if (!claimNouns && explainedEntry(key, a, b)) intended('panel or citation from a removed or retargeted reference', d)
   else unexpected('entry differs', d)
+}
+
+// term-variants-audit: the entry with each listed headword's old word, as a whole string, made
+// its new one. A glossary order row is `name | owner | term key`, and its name is renamed only
+// for the row of the listed term.
+function withHeadwords(key, value) {
+  const hit = new Set()
+  const rename = (v) => {
+    if (typeof v === 'string') {
+      for (const h of tf4b.headwords) {
+        const termKey = h.term.split('.').pop()
+        if (v === h.before) { hit.add(h); return h.after }
+        if (key === 'glossaryOrder' && v.startsWith(`${h.before} | `) && v.endsWith(` | ${termKey}`)) { hit.add(h); return `${h.after}${v.slice(h.before.length)}` }
+      }
+      return v
+    }
+    if (Array.isArray(v)) return v.map(rename)
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rename(x)]))
+    return v
+  }
+  const out = rename(value)
+  if (key.startsWith('glossaryRows ')) for (const h of hit) bump4b(produced4b, headwordId(h))
+  return out
 }
 
 // ── Explanations for a base taken before the cleanup commits ──
@@ -672,6 +717,8 @@ function compareTermForms4bFile(file, bOcc, cOcc) {
     const parameter = parameters[r]
     const growth = rowOf(tf4b.linkGrowths, bOcc[r])
     if (growth) bump4b(found4b, rowId('link growth', growth))
+    const quoteMove = quoteMoveOf(bOcc[r])
+    if (quoteMove) bump4b(found4b, quoteId(quoteMove))
     bl.forEach((x, k) => {
       const y = cl[k]
       const d = { file, position: r, before: describe(x, applied.text), after: describe(y, cs.text) }
@@ -686,6 +733,12 @@ function compareTermForms4bFile(file, bOcc, cOcc) {
         const moved = inside && ((pre === `${outside} ` && isEnding(post)) || (pre === '' && new RegExp(`^[\\p{L}\\p{M}-]* ${escapeRe(outside)}$`, 'u').test(post)))
         if (moved) { bump4b(produced4b, rowId('parameter', parameter)); intended('parameter moves out of the link', { ...d, outside }) }
         else unexpected(x.start === y.start && x.end === y.end ? 'listed parameter move not produced' : 'listed parameter move renders otherwise', { ...d, outside })
+      } else if (quoteMove && k === 0) {
+        const q = quoteMove.quote
+        const moved = applied.text.startsWith(q, x.start) && y.start === x.start + q.length && y.end > y.start && y.end < x.end &&
+          new RegExp(`^[\\p{L}\\p{M}-]*${escapeRe(q)}$`, 'u').test(applied.text.slice(y.end, x.end))
+        if (moved) { bump4b(produced4b, quoteId(quoteMove)); intended('quotes move out of the link into the text', d) }
+        else unexpected('listed quote move renders otherwise', d)
       } else if (x.start !== y.start || x.end !== y.end) {
         const grown = growth && k === 0 && y.start === x.start && y.end > x.end && WORD_ENDING.test(cs.text.slice(x.end, y.end))
         if (inside && pre === '' && WORD_ENDING.test(post)) intended('link boundary moves: the ending follows the link', d)
@@ -696,7 +749,8 @@ function compareTermForms4bFile(file, bOcc, cOcc) {
     const lead = (o) => (o.segments[0]?.kind === 'text' ? o.segments[0].text : '')
     if (lead(bOcc[r]) !== lead(cOcc[p])) {
       const articleEdit = bl[0]?.articleEdit
-      if (lead(bOcc[r]) === '' && /^az? $/i.test(lead(cOcc[p]))) {
+      if (quoteMove?.article && lead(cOcc[p]) === '' && lead(bOcc[r]).toLowerCase() === `${quoteMove.article} `) intended('the article moves out of the reference with the quotes', { file, position: r })
+      else if (lead(bOcc[r]) === '' && /^az? $/i.test(lead(cOcc[p]))) {
         if (articleEdit) { bump4b(produced4b, articleEdit.id); intended('listed article fix', { file, position: r, written: articleEdit.phrase.written, fix: articleEdit.phrase.fix }) }
         else intended('article moves into the reference', { file, position: r, article: lead(cOcc[p]) })
       }
@@ -805,12 +859,16 @@ if (termForms4b) {
     ...tf4b.parameters.map((r) => [rowId('parameter', r), r.refs]),
     ...tf4b.articles.map((a) => [articleId(a), 1]),
     ...tf4b.linkGrowths.map((r) => [rowId('link growth', r), r.refs ?? 'some']),
+    ...tf4b.headwords.map((h) => [headwordId(h), 'some']),
+    ...tf4b.quoteMoves.map((q) => [quoteId(q), 'every']),
   ]
-  const isProduced = (id, refs) => (refs === 'some' ? (produced4b.get(id) ?? 0) > 0 : produced4b.get(id) === refs)
+  const isProduced = (id, refs) => (refs === 'some' ? (produced4b.get(id) ?? 0) > 0
+    : refs === 'every' ? (found4b.get(id) ?? 0) > 0 && produced4b.get(id) === found4b.get(id)
+      : produced4b.get(id) === refs)
   for (const [id, refs] of expected) {
     if (!isProduced(id, refs)) unexpected('intended entry not produced', { entry: id, produced: produced4b.get(id) ?? 0, listed: refs, inBase: found4b.get(id) })
   }
-  report.info.push({ what: 'term-forms-4b entries', listed: expected.length, produced: expected.filter(([id, refs]) => isProduced(id, refs)).length })
+  report.info.push({ what: `${mode} entries`, listed: expected.length, produced: expected.filter(([id, refs]) => isProduced(id, refs)).length })
 }
 
 const tally = (list) => Object.entries(list.reduce((m, x) => ((m[x.what] = (m[x.what] ?? 0) + 1), m), {}))
