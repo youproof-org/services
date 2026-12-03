@@ -27,8 +27,12 @@ const PENDING = '.tex-src'
 const TYPESET = '.katex'
 const STRIP_TEXT = 'A képletek megjelenítéséhez kapcsold be a JavaScriptet.'
 const TYPESET_WAIT = { timeout: 30_000 }
-/** Sub-pixel layout rounding, and nothing more. */
-const HELD_PX = 2
+/**
+ * Sub-pixel rounding, which adds up: Chromium scrolls by whole pixels, so each swap's
+ * scroll correction can drop up to half a pixel, and hundreds of swaps happen above
+ * the reader. Measured runs reach about 2px, so the bound leaves one more pixel.
+ */
+const HELD_PX = 3
 
 interface Frame {
   at: number
