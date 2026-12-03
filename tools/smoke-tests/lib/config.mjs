@@ -39,6 +39,10 @@ const TRANSIENT =
   /(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|UND_ERR|handshake|TLS|SSL|socket|fetch failed|abort|timeout)/i;
 const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000];
 const DEFAULT_TIMEOUT_MS = 15000;
+// Wikimedia answers 429 to fetch's default User-Agent ("node") for most requests,
+// and to every API request, while a named one gets through (checked 2026-12-03).
+// Its robot policy asks for a tool name and a contact URL.
+const USER_AGENT = "youproof-smoke-tests/1.0 (+https://youproof.org)";
 
 /**
  * fetch() with redirect following disabled by default (so 3xx + Location are
@@ -57,7 +61,12 @@ export async function request(
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      return await fetch(url, { method, redirect, headers, signal: AbortSignal.timeout(timeoutMs) });
+      return await fetch(url, {
+        method,
+        redirect,
+        headers: { "user-agent": USER_AGENT, ...headers },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
     } catch (err) {
       lastErr = err;
       const reason = String(err?.cause?.code ?? err?.cause?.message ?? err?.message ?? err);
