@@ -55,6 +55,7 @@
 import { pathToFileURL } from "node:url";
 
 import { baseUrl, config, request } from "../lib/config.mjs";
+import { createHostLimiter } from "../lib/host-limiter.mjs";
 import {
   extractRefs,
   findHeaderLeaks,
@@ -76,6 +77,11 @@ const MAX_PAGES = 1000;
 // chain. 7 leaves room for a nav path that grows.
 const MAX_DEPTH = 7;
 const CONCURRENCY = 5;
+// Requests in flight, per host. Page workers send a page's assets in parallel, so
+// these caps, not CONCURRENCY, bound the load on each host. External sites get 2:
+// Wikipedia rate-limits CI runners, and there are only a few dozen external links.
+const INTERNAL_REQUEST_LIMIT = 10;
+const EXTERNAL_HOST_REQUEST_LIMIT = 2;
 // A same-origin 200 slower than this is flagged (warning). CI runners + a
 // cold CDN edge make sub-second thresholds flaky; 3s is a generous "something
 // is wrong" bar for a static site.
@@ -131,8 +137,8 @@ const pathKey = (url) => {
  * @returns {{ pageLocs: string[], note: string }} — an empty `pageLocs` means the
  *   caller must skip orphan detection rather than treat every page as an orphan.
  */
-async function collectSitemapPages(start) {
-  const res = await request(new URL("/sitemap.xml", start).toString(), { retries: 1, timeoutMs: 15000 });
+async function collectSitemapPages(start, send = request) {
+  const res = await send(new URL("/sitemap.xml", start).toString(), { retries: 1, timeoutMs: 15000 });
   if (res.status !== 200) {
     return { pageLocs: [], note: `no usable sitemap.xml (status ${res.status}) — orphan detection skipped` };
   }
@@ -162,7 +168,7 @@ async function collectSitemapPages(start) {
     }
     let childRes;
     try {
-      childRes = await request(childUrl, { retries: 1, timeoutMs: 15000 });
+      childRes = await send(childUrl, { retries: 1, timeoutMs: 15000 });
     } catch (err) {
       unusable.push(`${childUrl} (${err?.message ?? err})`);
       continue;
@@ -204,6 +210,8 @@ export async function runCrawl({
   maxPages = MAX_PAGES,
   maxDepth = MAX_DEPTH,
   concurrency = CONCURRENCY,
+  internalRequestLimit = INTERNAL_REQUEST_LIMIT,
+  externalHostRequestLimit = EXTERNAL_HOST_REQUEST_LIMIT,
   slowPageMs = SLOW_PAGE_MS,
   maxRedirectHops = MAX_REDIRECT_HOPS,
   // .org paths that migrated redirects point at (the manifest's values). Each is
@@ -249,6 +257,14 @@ export async function runCrawl({
 
   const isInternal = (url) => url.hostname === domain;
 
+  const limiter = createHostLimiter({
+    internalHost: domain,
+    internalLimit: internalRequestLimit,
+    externalLimit: externalHostRequestLimit,
+    log,
+  });
+  const send = (url, opts) => limiter.run(url, () => request(url, opts));
+
   // The <html lang> a page should declare, from the locale in its URL path (first
   // segment = a configured locale key, else the default locale). Null when locale
   // checking is disabled (no `locales` passed).
@@ -273,7 +289,7 @@ export async function runCrawl({
     for (let hop = 0; hop <= maxRedirectHops + 1; hop++) {
       let res;
       try {
-        res = await request(current, { retries: 0, timeoutMs: 15000 });
+        res = await send(current, { retries: 0, timeoutMs: 15000 });
       } catch {
         return; // network error terminates the chain — not a loop
       }
@@ -314,7 +330,7 @@ export async function runCrawl({
     try {
       // A couple of retries to ride out transient blips / cold-cache slowness, with
       // a hard per-attempt timeout so a dead/hanging URL still can't stall the crawl.
-      res = await request(url.toString(), { retries: 2, timeoutMs: 20000 });
+      res = await send(url.toString(), { retries: 2, timeoutMs: 20000 });
     } catch (err) {
       const reason = err?.cause?.code ?? err?.cause?.message ?? err?.message ?? String(err);
       (isInternal(url) ? brokenInternal : brokenExternal).push({ url: key, status: `ERR ${reason}`, via });
@@ -384,6 +400,18 @@ export async function runCrawl({
   }
 
   const checkOnly = async (url, via) => drainBody(await check(url, via));
+
+  // External checks run alongside the crawl instead of holding up the page that
+  // linked them: a slow or rate-limiting third party must not stall the walk of
+  // our own site. They are awaited once the walk is done.
+  const externalChecks = [];
+  const checkExternalInBackground = (url, via) => {
+    externalChecks.push(
+      checkOnly(url, via).catch((err) => {
+        brokenExternal.push({ url: normalize(url), status: `ERR ${err?.message ?? err}`, via });
+      }),
+    );
+  };
 
   async function crawlPage(item) {
     const res = await check(item.url, item.via);
@@ -477,7 +505,7 @@ export async function runCrawl({
         }
       } else {
         // External (incl. .org, legacy.*, third parties): status/leak check only.
-        pending.push(checkOnly(link, via));
+        checkExternalInBackground(link, via);
       }
     }
     wakeWaiters();
@@ -496,7 +524,10 @@ export async function runCrawl({
       .filter(([, n]) => n > 0)
       .map(([k, n]) => `${k}=${n}`)
       .join(" ") || "none";
-  log(`crawl: ${concurrency} workers, max ${maxPages} pages, depth ${maxDepth}`);
+  log(
+    `crawl: ${concurrency} workers, max ${maxPages} pages, depth ${maxDepth}; ` +
+      `requests in flight: ${internalRequestLimit} to ${domain}, ${externalHostRequestLimit} per external host`,
+  );
   const progress = setInterval(() => {
     log(
       `crawl: ${pageCount} pages, ${queue.length} queued, ${checked.size} URLs checked ` +
@@ -506,6 +537,12 @@ export async function runCrawl({
   progress.unref();
   try {
     await Promise.all(Array.from({ length: concurrency }, () => crawlWorker()));
+    const externalStartedAt = Date.now();
+    const externalPending = externalChecks.length;
+    await Promise.all(externalChecks);
+    if (externalPending > 0) {
+      log(`crawl: waited ${secondsSince(externalStartedAt)}s for ${externalPending} external link checks to finish`);
+    }
   } finally {
     clearInterval(progress);
   }
@@ -532,7 +569,7 @@ export async function runCrawl({
     discoveredPaths.add(pathKey(url)); // it's a real target, never an "orphan"
     let res;
     try {
-      res = await request(url.toString(), { retries: 2, timeoutMs: 20000 });
+      res = await send(url.toString(), { retries: 2, timeoutMs: 20000 });
     } catch (err) {
       const reason = err?.cause?.code ?? err?.cause?.message ?? err?.message ?? String(err);
       brokenInternal.push({ url: key, status: `ERR ${reason}`, via: "migration manifest target" });
@@ -558,7 +595,7 @@ export async function runCrawl({
       seoErrors.push({ url: "(site)", missing: ["no page emitted a canonical link — meta/OG pipeline appears broken"] });
     }
     try {
-      const res = await request(new URL("/robots.txt", start).toString(), { retries: 1, timeoutMs: 15000 });
+      const res = await send(new URL("/robots.txt", start).toString(), { retries: 1, timeoutMs: 15000 });
       const body = res.status === 200 ? await res.text() : "";
       const disallowAll = /^\s*Disallow:\s*\/\s*$/im.test(body);
       const hasSitemap = /^\s*Sitemap:\s*\S+/im.test(body);
@@ -595,7 +632,7 @@ export async function runCrawl({
   // every child as an orphan. Follow the index one level down and union the
   // children's pages instead.
   try {
-    const { pageLocs, note } = await collectSitemapPages(start);
+    const { pageLocs, note } = await collectSitemapPages(start, send);
     sitemapNote = note;
     if (pageLocs.length > 0) {
       orphanPages = pageLocs
@@ -610,6 +647,15 @@ export async function runCrawl({
     }
   } catch (err) {
     sitemapNote = `sitemap.xml unreachable (${err?.message ?? err}) — orphan detection skipped`;
+  }
+
+  const rateLimited = limiter.rateLimitSummary();
+  const rateLimitedHosts = Object.entries(rateLimited);
+  if (rateLimitedHosts.length > 0) {
+    log(
+      "crawl: rate-limited responses left unchecked: " +
+        rateLimitedHosts.map(([host, s]) => `${host} ${s.responses}`).join(", "),
+    );
   }
 
   // Concurrent workers record findings in completion order; sort so the report

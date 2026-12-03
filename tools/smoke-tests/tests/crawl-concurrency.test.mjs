@@ -16,7 +16,7 @@ const { runCrawl } = await import("../scripts/crawl.mjs");
 const PAGE_COUNT = 12;
 const RESPONSE_DELAY_MS = 40;
 
-async function crawlDelayedSite(concurrency) {
+async function crawlDelayedSite(concurrency, options = {}) {
   let active = 0;
   let maxActive = 0;
   const server = createServer(async (req, res) => {
@@ -43,7 +43,7 @@ async function crawlDelayedSite(concurrency) {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
   try {
-    const result = await runCrawl({ domain: "127.0.0.1", start: origin, starts: [`${origin}/hu`], concurrency });
+    const result = await runCrawl({ domain: "127.0.0.1", start: origin, starts: [`${origin}/hu`], concurrency, ...options });
     return { result, maxActive };
   } finally {
     await new Promise((resolve) => server.close(resolve));
@@ -65,4 +65,13 @@ test("the crawl finishes and checks every page and asset when the queue drains r
   for (let i = 0; i < PAGE_COUNT; i++) {
     assert.ok([...result.checked].some((u) => u.endsWith(`/img${i}.png`)), `img${i}.png checked`);
   }
+});
+
+test("requests to the site under test stay within its limit, whatever the worker count", async () => {
+  const { result, maxActive } = await crawlDelayedSite(5, { internalRequestLimit: 3 });
+
+  assert.equal(result.pageCount, PAGE_COUNT + 1);
+  assert.equal(result.brokenInternal.length, 0);
+  assert.ok(maxActive <= 3, `expected at most 3 overlapping requests, saw ${maxActive}`);
+  assert.ok(maxActive >= 2, `expected the limit to still allow overlap, saw ${maxActive}`);
 });
