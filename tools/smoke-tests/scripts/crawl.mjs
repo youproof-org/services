@@ -92,6 +92,8 @@ const BLOCKED_STATUSES = new Set([403, 429]);
 // Read an unused body to the end so its connection goes back to the pool.
 // Cancelling it instead made the staging crawl 14x slower (310s vs 22s),
 // consistent with each cancelled connection being dropped rather than reused.
+const secondsSince = (startedAt) => ((Date.now() - startedAt) / 1000).toFixed(1);
+
 const drainBody = (res) => res?.arrayBuffer().catch(() => {});
 
 async function mapWithConcurrency(items, limit, fn) {
@@ -220,6 +222,9 @@ export async function runCrawl({
   // "production" | "staging" | ... — drives the robots.txt expectation when
   // checkSeo is on (production allows indexing; anything else disallows all).
   environment = null,
+  // Progress sink, e.g. console.log. Silent by default.
+  log = () => {},
+  progressEveryMs = 15000,
 } = {}) {
   const enqueued = new Set(); // internal pages queued for crawl (deduped)
   const checked = new Set(); // every URL we've done a status/leak check on
@@ -482,7 +487,29 @@ export async function runCrawl({
     await Promise.all(pending);
   }
 
-  await Promise.all(Array.from({ length: concurrency }, () => crawlWorker()));
+  const crawlStartedAt = Date.now();
+  const problemsSoFar = () =>
+    Object.entries({
+      broken: brokenInternal.length, external: brokenExternal.length, leaks: leaks.length, math: mathErrors.length,
+      loops: redirectLoops.length, lang: langErrors.length, seo: seoErrors.length,
+    })
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => `${k}=${n}`)
+      .join(" ") || "none";
+  log(`crawl: ${concurrency} workers, max ${maxPages} pages, depth ${maxDepth}`);
+  const progress = setInterval(() => {
+    log(
+      `crawl: ${pageCount} pages, ${queue.length} queued, ${checked.size} URLs checked ` +
+        `(${secondsSince(crawlStartedAt)}s); problems so far: ${problemsSoFar()}`,
+    );
+  }, progressEveryMs);
+  progress.unref();
+  try {
+    await Promise.all(Array.from({ length: concurrency }, () => crawlWorker()));
+  } finally {
+    clearInterval(progress);
+  }
+  log(`crawl: walked ${pageCount} pages (${checked.size} URLs) in ${secondsSince(crawlStartedAt)}s; problems: ${problemsSoFar()}`);
 
   // Migrated-redirect target verification (end-to-end): every .org path a
   // migrated legacy path 301s to (the manifest's values) must be a real, live
@@ -492,6 +519,8 @@ export async function runCrawl({
   // points there) nor a link-following crawl (never visits an unlinked/wrong
   // path) would catch. A non-200 target is a broken .org page, so it's recorded
   // as a fatal brokenInternal finding, tagged via "migration manifest target".
+  const targetsStartedAt = Date.now();
+  const brokenBeforeTargets = brokenInternal.length;
   await mapWithConcurrency(migrationTargets, concurrency, async (target) => {
     let url;
     try {
@@ -514,6 +543,12 @@ export async function runCrawl({
       brokenInternal.push({ url: key, status: res.status, via: "migration manifest target" });
     }
   });
+  if (migrationTargets.length > 0) {
+    log(
+      `crawl: checked ${migrationTargets.length} migration targets in ${secondsSince(targetsStartedAt)}s, ` +
+        `${brokenInternal.length - brokenBeforeTargets} not live`,
+    );
+  }
 
   // SEO gate (.org): robots.txt must match the environment, and at least one
   // page must have emitted a canonical (else the meta/OG pipeline is broken and
@@ -538,6 +573,7 @@ export async function runCrawl({
     } catch (err) {
       robotsErrors.push({ detail: `robots.txt unreachable: ${err?.message ?? err}` });
     }
+    log(`crawl: robots.txt ${robotsErrors.length === 0 ? "ok" : "FAILED"} for ${environment || "(unset)"} environment`);
   }
 
   // Truncation: past maxPages the queue is abandoned, so the pages never fetched
@@ -612,7 +648,7 @@ export async function runCrawl({
 // ---------------------------------------------------------------------------
 
 async function cli() {
-  const r = await runCrawl();
+  const r = await runCrawl({ log: console.log });
 
   console.log(`\nCrawled ${r.pageCount} page(s); checked ${r.checked.size} URL(s) from ${baseUrl}`);
   if (r.sitemapNote) console.log(`(orphan check: ${r.sitemapNote})`);
