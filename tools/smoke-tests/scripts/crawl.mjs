@@ -55,6 +55,7 @@
 import { pathToFileURL } from "node:url";
 
 import { baseUrl, config, request } from "../lib/config.mjs";
+import { createHostLimiter } from "../lib/host-limiter.mjs";
 import {
   extractRefs,
   findHeaderLeaks,
@@ -76,6 +77,11 @@ const MAX_PAGES = 1000;
 // chain. 7 leaves room for a nav path that grows.
 const MAX_DEPTH = 7;
 const CONCURRENCY = 5;
+// Requests in flight, per host. Page workers send a page's assets in parallel, so
+// these caps, not CONCURRENCY, bound the load on each host. External sites get 2:
+// Wikipedia rate-limits CI runners, and there are only a few dozen external links.
+const INTERNAL_REQUEST_LIMIT = 10;
+const EXTERNAL_HOST_REQUEST_LIMIT = 2;
 // A same-origin 200 slower than this is flagged (warning). CI runners + a
 // cold CDN edge make sub-second thresholds flaky; 3s is a generous "something
 // is wrong" bar for a static site.
@@ -88,6 +94,21 @@ const MAX_REDIRECT_HOPS = 5;
 // CI runner) — a block/throttle, not a broken link. Ignored for external URLs
 // only; our own host returning them would still be flagged.
 const BLOCKED_STATUSES = new Set([403, 429]);
+
+// Read an unused body to the end so its connection goes back to the pool.
+// Cancelling it instead made the staging crawl 14x slower (310s vs 22s),
+// consistent with each cancelled connection being dropped rather than reused.
+const secondsSince = (startedAt) => ((Date.now() - startedAt) / 1000).toFixed(1);
+
+const drainBody = (res) => res?.arrayBuffer().catch(() => {});
+
+async function mapWithConcurrency(items, limit, fn) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await fn(items[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
 
 const normalize = (url) => {
   const u = new URL(url);
@@ -116,8 +137,8 @@ const pathKey = (url) => {
  * @returns {{ pageLocs: string[], note: string }} — an empty `pageLocs` means the
  *   caller must skip orphan detection rather than treat every page as an orphan.
  */
-async function collectSitemapPages(start) {
-  const res = await request(new URL("/sitemap.xml", start).toString(), { retries: 1, timeoutMs: 15000 });
+async function collectSitemapPages(start, send = request) {
+  const res = await send(new URL("/sitemap.xml", start).toString(), { retries: 1, timeoutMs: 15000 });
   if (res.status !== 200) {
     return { pageLocs: [], note: `no usable sitemap.xml (status ${res.status}) — orphan detection skipped` };
   }
@@ -147,7 +168,7 @@ async function collectSitemapPages(start) {
     }
     let childRes;
     try {
-      childRes = await request(childUrl, { retries: 1, timeoutMs: 15000 });
+      childRes = await send(childUrl, { retries: 1, timeoutMs: 15000 });
     } catch (err) {
       unusable.push(`${childUrl} (${err?.message ?? err})`);
       continue;
@@ -189,6 +210,8 @@ export async function runCrawl({
   maxPages = MAX_PAGES,
   maxDepth = MAX_DEPTH,
   concurrency = CONCURRENCY,
+  internalRequestLimit = INTERNAL_REQUEST_LIMIT,
+  externalHostRequestLimit = EXTERNAL_HOST_REQUEST_LIMIT,
   slowPageMs = SLOW_PAGE_MS,
   maxRedirectHops = MAX_REDIRECT_HOPS,
   // .org paths that migrated redirects point at (the manifest's values). Each is
@@ -207,6 +230,9 @@ export async function runCrawl({
   // "production" | "staging" | ... — drives the robots.txt expectation when
   // checkSeo is on (production allows indexing; anything else disallows all).
   environment = null,
+  // Progress sink, e.g. console.log. Silent by default.
+  log = () => {},
+  progressEveryMs = 15000,
 } = {}) {
   const enqueued = new Set(); // internal pages queued for crawl (deduped)
   const checked = new Set(); // every URL we've done a status/leak check on
@@ -230,6 +256,14 @@ export async function runCrawl({
   let pageCount = 0;
 
   const isInternal = (url) => url.hostname === domain;
+
+  const limiter = createHostLimiter({
+    internalHost: domain,
+    internalLimit: internalRequestLimit,
+    externalLimit: externalHostRequestLimit,
+    log,
+  });
+  const send = (url, opts) => limiter.run(url, () => request(url, opts));
 
   // The <html lang> a page should declare, from the locale in its URL path (first
   // segment = a configured locale key, else the default locale). Null when locale
@@ -255,10 +289,11 @@ export async function runCrawl({
     for (let hop = 0; hop <= maxRedirectHops + 1; hop++) {
       let res;
       try {
-        res = await request(current, { retries: 0, timeoutMs: 15000 });
+        res = await send(current, { retries: 0, timeoutMs: 15000 });
       } catch {
         return; // network error terminates the chain — not a loop
       }
+      await drainBody(res);
       chain.push({ url: current, status: res.status });
       if (res.status < 300 || res.status >= 400) return; // reached a terminal response
       const loc = res.headers.get("location");
@@ -295,7 +330,7 @@ export async function runCrawl({
     try {
       // A couple of retries to ride out transient blips / cold-cache slowness, with
       // a hard per-attempt timeout so a dead/hanging URL still can't stall the crawl.
-      res = await request(url.toString(), { retries: 2, timeoutMs: 20000 });
+      res = await send(url.toString(), { retries: 2, timeoutMs: 20000 });
     } catch (err) {
       const reason = err?.cause?.code ?? err?.cause?.message ?? err?.message ?? String(err);
       (isInternal(url) ? brokenInternal : brokenExternal).push({ url: key, status: `ERR ${reason}`, via });
@@ -333,112 +368,185 @@ export async function runCrawl({
   const queue = seedUrls.map((s) => ({ url: new URL(s), depth: 0, via: "(seed)" }));
   for (const s of seedUrls) enqueued.add(normalize(s));
 
+  // A worker that finds the queue empty waits while other pages are still in
+  // flight, since those pages may enqueue more. Exiting instead would leave a
+  // single-seed crawl running on one worker for its whole length.
+  let inFlight = 0;
+  let waiters = [];
+  const wakeWaiters = () => {
+    const ready = waiters;
+    waiters = [];
+    for (const resolve of ready) resolve();
+  };
+
   async function crawlWorker() {
-    while (queue.length > 0 && pageCount < maxPages) {
+    while (pageCount < maxPages) {
+      if (queue.length === 0) {
+        if (inFlight === 0) return wakeWaiters();
+        await new Promise((resolve) => waiters.push(resolve));
+        continue;
+      }
       const item = queue.shift();
-      if (!item) break;
       pageCount++;
-
-      const res = await check(item.url, item.via);
-
-      if (!res || res.status !== 200) continue;
-      if (!/text\/html/i.test(res.headers.get("content-type") ?? "")) continue;
-      if (item.depth >= maxDepth) continue;
-
-      const html = await res.text();
-      const via = normalize(item.url);
-
-      // Math render failures: KaTeX emits class="katex-error" for un-parseable TeX.
-      const mathCount = extractMathErrors(html);
-      if (mathCount.count > 0) {
-        mathErrors.push({ url: via, count: mathCount.count, snippet: mathCount.snippet });
-      }
-
-      // Per-locale <html lang>: the served page must declare the language of the
-      // locale in its URL path (see the postbuild rewrite). Catches a wrong/stale
-      // lang on the LIVE site, gating production via the report artifact.
-      const wantLang = expectedLang(item.url);
-      if (wantLang) {
-        const gotLang = extractHtmlLang(html);
-        if (gotLang !== wantLang) {
-          langErrors.push({ url: via, found: gotLang || "(none)", expected: wantLang });
-        }
-      }
-
-      // Per-page SEO/OG assertions (the .org content gate). A "content page" is
-      // identified by emitting a canonical link (every buildPageMeta page does;
-      // the noindex container-root stubs — /konyvek, /landing — do not, so they
-      // are skipped). Works on staging too: pages there are site-wide noindex but
-      // still emit canonical + the full OG block.
-      if (checkSeo) {
-        const seo = extractSeo(html);
-        if (seo.canonical) {
-          seoChecked++;
-          const missing = [];
-          if (!seo.title) missing.push("<title>");
-          if (!seo.description) missing.push("meta description");
-          if (!seo.hreflangs.length) missing.push("hreflang");
-          if (!seo.hreflangs.includes("x-default")) missing.push('hreflang="x-default"');
-          for (const [k, label] of [
-            ["title", "og:title"], ["description", "og:description"], ["type", "og:type"],
-            ["url", "og:url"], ["siteName", "og:site_name"], ["locale", "og:locale"], ["image", "og:image"],
-          ]) {
-            if (!seo.og[k]) missing.push(label);
-          }
-          if (missing.length) seoErrors.push({ url: via, missing });
-
-          const warns = [];
-          if (seo.title && seo.title.length > 70) warns.push(`title ${seo.title.length} chars (> 70)`);
-          if (seo.description) {
-            const d = seo.description.length;
-            if (d > 160) warns.push(`meta description ${d} chars (> 160)`);
-            else if (d < 50) warns.push(`meta description ${d} chars (< 50)`);
-          }
-          try {
-            const canonPath = new URL(seo.canonical).pathname.replace(/\/+$/, "") || "/";
-            const pagePath = item.url.pathname.replace(/\/+$/, "") || "/";
-            if (canonPath !== pagePath) warns.push(`canonical not self-referential (${seo.canonical})`);
-          } catch {
-            warns.push(`canonical is not a valid URL (${seo.canonical})`);
-          }
-          if (warns.length) seoWarnings.push({ url: via, warnings: warns });
-
-          // og:image must resolve (a broken share image fails the FB scrape).
-          // Fetched via the shared asset check → a non-200 lands in brokenInternal.
-          if (seo.og.image) {
-            try {
-              await check(new URL(seo.og.image, item.url), `${via} (og:image)`);
-            } catch {
-              /* malformed og:image URL is already reported via missing/other */
-            }
-          }
-        }
-      }
-
-      const { links, assets } = extractRefs(html, item.url);
-
-      for (const link of links) {
-        if (isInternal(link)) {
-          const key = normalize(link);
-          discoveredPaths.add(pathKey(link));
-          if (!enqueued.has(key)) {
-            enqueued.add(key);
-            queue.push({ url: link, depth: item.depth + 1, via });
-          }
-        } else {
-          // External (incl. .org, legacy.*, third parties): status/leak check only.
-          await check(link, via);
-        }
-      }
-      // Assets are fetch-checked (own site's images/CSS/JS must download) but never
-      // crawled for further links.
-      for (const asset of assets) {
-        await check(asset, `${via} (asset)`);
+      inFlight++;
+      try {
+        await crawlPage(item);
+      } finally {
+        inFlight--;
+        wakeWaiters();
       }
     }
+    wakeWaiters();
   }
 
-  await Promise.all(Array.from({ length: concurrency }, () => crawlWorker()));
+  const checkOnly = async (url, via) => drainBody(await check(url, via));
+
+  // External checks run alongside the crawl instead of holding up the page that
+  // linked them: a slow or rate-limiting third party must not stall the walk of
+  // our own site. They are awaited once the walk is done.
+  const externalChecks = [];
+  const checkExternalInBackground = (url, via) => {
+    externalChecks.push(
+      checkOnly(url, via).catch((err) => {
+        brokenExternal.push({ url: normalize(url), status: `ERR ${err?.message ?? err}`, via });
+      }),
+    );
+  };
+
+  async function crawlPage(item) {
+    const res = await check(item.url, item.via);
+
+    const isCrawlable =
+      res?.status === 200 && /text\/html/i.test(res.headers.get("content-type") ?? "") && item.depth < maxDepth;
+    if (!isCrawlable) return drainBody(res);
+
+    const html = await res.text();
+    const via = normalize(item.url);
+
+    // Math render failures: KaTeX emits class="katex-error" for un-parseable TeX.
+    const mathCount = extractMathErrors(html);
+    if (mathCount.count > 0) {
+      mathErrors.push({ url: via, count: mathCount.count, snippet: mathCount.snippet });
+    }
+
+    // Per-locale <html lang>: the served page must declare the language of the
+    // locale in its URL path (see the postbuild rewrite). Catches a wrong/stale
+    // lang on the LIVE site, gating production via the report artifact.
+    const wantLang = expectedLang(item.url);
+    if (wantLang) {
+      const gotLang = extractHtmlLang(html);
+      if (gotLang !== wantLang) {
+        langErrors.push({ url: via, found: gotLang || "(none)", expected: wantLang });
+      }
+    }
+
+    // Per-page SEO/OG assertions (the .org content gate). A "content page" is
+    // identified by emitting a canonical link (every buildPageMeta page does;
+    // the noindex container-root stubs — /konyvek, /landing — do not, so they
+    // are skipped). Works on staging too: pages there are site-wide noindex but
+    // still emit canonical + the full OG block.
+    if (checkSeo) {
+      const seo = extractSeo(html);
+      if (seo.canonical) {
+        seoChecked++;
+        const missing = [];
+        if (!seo.title) missing.push("<title>");
+        if (!seo.description) missing.push("meta description");
+        if (!seo.hreflangs.length) missing.push("hreflang");
+        if (!seo.hreflangs.includes("x-default")) missing.push('hreflang="x-default"');
+        for (const [k, label] of [
+          ["title", "og:title"], ["description", "og:description"], ["type", "og:type"],
+          ["url", "og:url"], ["siteName", "og:site_name"], ["locale", "og:locale"], ["image", "og:image"],
+        ]) {
+          if (!seo.og[k]) missing.push(label);
+        }
+        if (missing.length) seoErrors.push({ url: via, missing });
+
+        const warns = [];
+        if (seo.title && seo.title.length > 70) warns.push(`title ${seo.title.length} chars (> 70)`);
+        if (seo.description) {
+          const d = seo.description.length;
+          if (d > 160) warns.push(`meta description ${d} chars (> 160)`);
+          else if (d < 50) warns.push(`meta description ${d} chars (< 50)`);
+        }
+        try {
+          const canonPath = new URL(seo.canonical).pathname.replace(/\/+$/, "") || "/";
+          const pagePath = item.url.pathname.replace(/\/+$/, "") || "/";
+          if (canonPath !== pagePath) warns.push(`canonical not self-referential (${seo.canonical})`);
+        } catch {
+          warns.push(`canonical is not a valid URL (${seo.canonical})`);
+        }
+        if (warns.length) seoWarnings.push({ url: via, warnings: warns });
+
+        // og:image must resolve (a broken share image fails the FB scrape).
+        // Fetched via the shared asset check → a non-200 lands in brokenInternal.
+        if (seo.og.image) {
+          let ogImage = null;
+          try {
+            ogImage = new URL(seo.og.image, item.url);
+          } catch {
+            /* malformed og:image URL is already reported via missing/other */
+          }
+          if (ogImage) await checkOnly(ogImage, `${via} (og:image)`);
+        }
+      }
+    }
+
+    const { links, assets } = extractRefs(html, item.url);
+
+    const pending = [];
+    for (const link of links) {
+      if (isInternal(link)) {
+        const key = normalize(link);
+        discoveredPaths.add(pathKey(link));
+        if (!enqueued.has(key)) {
+          enqueued.add(key);
+          queue.push({ url: link, depth: item.depth + 1, via });
+        }
+      } else {
+        // External (incl. .org, legacy.*, third parties): status/leak check only.
+        checkExternalInBackground(link, via);
+      }
+    }
+    wakeWaiters();
+    // Assets are fetch-checked (own site's images/CSS/JS must download) but never
+    // crawled for further links.
+    for (const asset of assets) pending.push(checkOnly(asset, `${via} (asset)`));
+    await Promise.all(pending);
+  }
+
+  const crawlStartedAt = Date.now();
+  const problemsSoFar = () =>
+    Object.entries({
+      broken: brokenInternal.length, external: brokenExternal.length, leaks: leaks.length, math: mathErrors.length,
+      loops: redirectLoops.length, lang: langErrors.length, seo: seoErrors.length,
+    })
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => `${k}=${n}`)
+      .join(" ") || "none";
+  log(
+    `crawl: ${concurrency} workers, max ${maxPages} pages, depth ${maxDepth}; ` +
+      `requests in flight: ${internalRequestLimit} to ${domain}, ${externalHostRequestLimit} per external host`,
+  );
+  const progress = setInterval(() => {
+    log(
+      `crawl: ${pageCount} pages, ${queue.length} queued, ${checked.size} URLs checked ` +
+        `(${secondsSince(crawlStartedAt)}s); problems so far: ${problemsSoFar()}`,
+    );
+  }, progressEveryMs);
+  progress.unref();
+  try {
+    await Promise.all(Array.from({ length: concurrency }, () => crawlWorker()));
+    const externalStartedAt = Date.now();
+    const externalPending = externalChecks.length;
+    await Promise.all(externalChecks);
+    if (externalPending > 0) {
+      log(`crawl: waited ${secondsSince(externalStartedAt)}s for ${externalPending} external link checks to finish`);
+    }
+  } finally {
+    clearInterval(progress);
+  }
+  log(`crawl: walked ${pageCount} pages (${checked.size} URLs) in ${secondsSince(crawlStartedAt)}s; problems: ${problemsSoFar()}`);
 
   // Migrated-redirect target verification (end-to-end): every .org path a
   // migrated legacy path 301s to (the manifest's values) must be a real, live
@@ -448,26 +556,35 @@ export async function runCrawl({
   // points there) nor a link-following crawl (never visits an unlinked/wrong
   // path) would catch. A non-200 target is a broken .org page, so it's recorded
   // as a fatal brokenInternal finding, tagged via "migration manifest target".
-  for (const target of migrationTargets) {
+  const targetsStartedAt = Date.now();
+  const brokenBeforeTargets = brokenInternal.length;
+  await mapWithConcurrency(migrationTargets, concurrency, async (target) => {
     let url;
     try {
       url = new URL(target, start);
     } catch {
-      continue; // malformed manifest value — skip (validate-manifest guards shape)
+      return; // malformed manifest value — skip (validate-manifest guards shape)
     }
     const key = normalize(url);
     discoveredPaths.add(pathKey(url)); // it's a real target, never an "orphan"
     let res;
     try {
-      res = await request(url.toString(), { retries: 2, timeoutMs: 20000 });
+      res = await send(url.toString(), { retries: 2, timeoutMs: 20000 });
     } catch (err) {
       const reason = err?.cause?.code ?? err?.cause?.message ?? err?.message ?? String(err);
       brokenInternal.push({ url: key, status: `ERR ${reason}`, via: "migration manifest target" });
-      continue;
+      return;
     }
+    await drainBody(res);
     if (res.status !== 200) {
       brokenInternal.push({ url: key, status: res.status, via: "migration manifest target" });
     }
+  });
+  if (migrationTargets.length > 0) {
+    log(
+      `crawl: checked ${migrationTargets.length} migration targets in ${secondsSince(targetsStartedAt)}s, ` +
+        `${brokenInternal.length - brokenBeforeTargets} not live`,
+    );
   }
 
   // SEO gate (.org): robots.txt must match the environment, and at least one
@@ -478,7 +595,7 @@ export async function runCrawl({
       seoErrors.push({ url: "(site)", missing: ["no page emitted a canonical link — meta/OG pipeline appears broken"] });
     }
     try {
-      const res = await request(new URL("/robots.txt", start).toString(), { retries: 1, timeoutMs: 15000 });
+      const res = await send(new URL("/robots.txt", start).toString(), { retries: 1, timeoutMs: 15000 });
       const body = res.status === 200 ? await res.text() : "";
       const disallowAll = /^\s*Disallow:\s*\/\s*$/im.test(body);
       const hasSitemap = /^\s*Sitemap:\s*\S+/im.test(body);
@@ -493,6 +610,7 @@ export async function runCrawl({
     } catch (err) {
       robotsErrors.push({ detail: `robots.txt unreachable: ${err?.message ?? err}` });
     }
+    log(`crawl: robots.txt ${robotsErrors.length === 0 ? "ok" : "FAILED"} for ${environment || "(unset)"} environment`);
   }
 
   // Truncation: past maxPages the queue is abandoned, so the pages never fetched
@@ -514,7 +632,7 @@ export async function runCrawl({
   // every child as an orphan. Follow the index one level down and union the
   // children's pages instead.
   try {
-    const { pageLocs, note } = await collectSitemapPages(start);
+    const { pageLocs, note } = await collectSitemapPages(start, send);
     sitemapNote = note;
     if (pageLocs.length > 0) {
       orphanPages = pageLocs
@@ -529,6 +647,25 @@ export async function runCrawl({
     }
   } catch (err) {
     sitemapNote = `sitemap.xml unreachable (${err?.message ?? err}) — orphan detection skipped`;
+  }
+
+  const rateLimited = limiter.rateLimitSummary();
+  const rateLimitedHosts = Object.entries(rateLimited);
+  if (rateLimitedHosts.length > 0) {
+    log(
+      "crawl: rate-limited responses left unchecked: " +
+        rateLimitedHosts.map(([host, s]) => `${host} ${s.responses}`).join(", "),
+    );
+  }
+
+  // Concurrent workers record findings in completion order; sort so the report
+  // reads the same from run to run.
+  const byUrl = (a, b) => String(a.url).localeCompare(String(b.url));
+  for (const findings of [
+    brokenInternal, brokenExternal, blockedExternal, leaks, mathErrors, orphanPages,
+    redirectLoops, slowPages, langErrors, seoErrors, seoWarnings,
+  ]) {
+    findings.sort(byUrl);
   }
 
   return {
@@ -557,7 +694,7 @@ export async function runCrawl({
 // ---------------------------------------------------------------------------
 
 async function cli() {
-  const r = await runCrawl();
+  const r = await runCrawl({ log: console.log });
 
   console.log(`\nCrawled ${r.pageCount} page(s); checked ${r.checked.size} URL(s) from ${baseUrl}`);
   if (r.sitemapNote) console.log(`(orphan check: ${r.sitemapNote})`);
