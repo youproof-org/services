@@ -89,6 +89,19 @@ const MAX_REDIRECT_HOPS = 5;
 // only; our own host returning them would still be flagged.
 const BLOCKED_STATUSES = new Set([403, 429]);
 
+// Read an unused body to the end so its connection goes back to the pool.
+// Cancelling it instead made the staging crawl 14x slower (310s vs 22s),
+// consistent with each cancelled connection being dropped rather than reused.
+const drainBody = (res) => res?.arrayBuffer().catch(() => {});
+
+async function mapWithConcurrency(items, limit, fn) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await fn(items[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
 const normalize = (url) => {
   const u = new URL(url);
   u.hash = "";
@@ -259,6 +272,7 @@ export async function runCrawl({
       } catch {
         return; // network error terminates the chain — not a loop
       }
+      await drainBody(res);
       chain.push({ url: current, status: res.status });
       if (res.status < 300 || res.status >= 400) return; // reached a terminal response
       const loc = res.headers.get("location");
@@ -333,109 +347,139 @@ export async function runCrawl({
   const queue = seedUrls.map((s) => ({ url: new URL(s), depth: 0, via: "(seed)" }));
   for (const s of seedUrls) enqueued.add(normalize(s));
 
+  // A worker that finds the queue empty waits while other pages are still in
+  // flight, since those pages may enqueue more. Exiting instead would leave a
+  // single-seed crawl running on one worker for its whole length.
+  let inFlight = 0;
+  let waiters = [];
+  const wakeWaiters = () => {
+    const ready = waiters;
+    waiters = [];
+    for (const resolve of ready) resolve();
+  };
+
   async function crawlWorker() {
-    while (queue.length > 0 && pageCount < maxPages) {
+    while (pageCount < maxPages) {
+      if (queue.length === 0) {
+        if (inFlight === 0) return wakeWaiters();
+        await new Promise((resolve) => waiters.push(resolve));
+        continue;
+      }
       const item = queue.shift();
-      if (!item) break;
       pageCount++;
-
-      const res = await check(item.url, item.via);
-
-      if (!res || res.status !== 200) continue;
-      if (!/text\/html/i.test(res.headers.get("content-type") ?? "")) continue;
-      if (item.depth >= maxDepth) continue;
-
-      const html = await res.text();
-      const via = normalize(item.url);
-
-      // Math render failures: KaTeX emits class="katex-error" for un-parseable TeX.
-      const mathCount = extractMathErrors(html);
-      if (mathCount.count > 0) {
-        mathErrors.push({ url: via, count: mathCount.count, snippet: mathCount.snippet });
-      }
-
-      // Per-locale <html lang>: the served page must declare the language of the
-      // locale in its URL path (see the postbuild rewrite). Catches a wrong/stale
-      // lang on the LIVE site, gating production via the report artifact.
-      const wantLang = expectedLang(item.url);
-      if (wantLang) {
-        const gotLang = extractHtmlLang(html);
-        if (gotLang !== wantLang) {
-          langErrors.push({ url: via, found: gotLang || "(none)", expected: wantLang });
-        }
-      }
-
-      // Per-page SEO/OG assertions (the .org content gate). A "content page" is
-      // identified by emitting a canonical link (every buildPageMeta page does;
-      // the noindex container-root stubs — /konyvek, /landing — do not, so they
-      // are skipped). Works on staging too: pages there are site-wide noindex but
-      // still emit canonical + the full OG block.
-      if (checkSeo) {
-        const seo = extractSeo(html);
-        if (seo.canonical) {
-          seoChecked++;
-          const missing = [];
-          if (!seo.title) missing.push("<title>");
-          if (!seo.description) missing.push("meta description");
-          if (!seo.hreflangs.length) missing.push("hreflang");
-          if (!seo.hreflangs.includes("x-default")) missing.push('hreflang="x-default"');
-          for (const [k, label] of [
-            ["title", "og:title"], ["description", "og:description"], ["type", "og:type"],
-            ["url", "og:url"], ["siteName", "og:site_name"], ["locale", "og:locale"], ["image", "og:image"],
-          ]) {
-            if (!seo.og[k]) missing.push(label);
-          }
-          if (missing.length) seoErrors.push({ url: via, missing });
-
-          const warns = [];
-          if (seo.title && seo.title.length > 70) warns.push(`title ${seo.title.length} chars (> 70)`);
-          if (seo.description) {
-            const d = seo.description.length;
-            if (d > 160) warns.push(`meta description ${d} chars (> 160)`);
-            else if (d < 50) warns.push(`meta description ${d} chars (< 50)`);
-          }
-          try {
-            const canonPath = new URL(seo.canonical).pathname.replace(/\/+$/, "") || "/";
-            const pagePath = item.url.pathname.replace(/\/+$/, "") || "/";
-            if (canonPath !== pagePath) warns.push(`canonical not self-referential (${seo.canonical})`);
-          } catch {
-            warns.push(`canonical is not a valid URL (${seo.canonical})`);
-          }
-          if (warns.length) seoWarnings.push({ url: via, warnings: warns });
-
-          // og:image must resolve (a broken share image fails the FB scrape).
-          // Fetched via the shared asset check → a non-200 lands in brokenInternal.
-          if (seo.og.image) {
-            try {
-              await check(new URL(seo.og.image, item.url), `${via} (og:image)`);
-            } catch {
-              /* malformed og:image URL is already reported via missing/other */
-            }
-          }
-        }
-      }
-
-      const { links, assets } = extractRefs(html, item.url);
-
-      for (const link of links) {
-        if (isInternal(link)) {
-          const key = normalize(link);
-          discoveredPaths.add(pathKey(link));
-          if (!enqueued.has(key)) {
-            enqueued.add(key);
-            queue.push({ url: link, depth: item.depth + 1, via });
-          }
-        } else {
-          // External (incl. .org, legacy.*, third parties): status/leak check only.
-          await check(link, via);
-        }
-      }
-      // Assets are fetch-checked (own site's images/CSS/JS must download) but never
-      // crawled for further links.
-      for (const asset of assets) {
-        await check(asset, `${via} (asset)`);
+      inFlight++;
+      try {
+        await crawlPage(item);
+      } finally {
+        inFlight--;
+        wakeWaiters();
       }
     }
+    wakeWaiters();
+  }
+
+  const checkOnly = async (url, via) => drainBody(await check(url, via));
+
+  async function crawlPage(item) {
+    const res = await check(item.url, item.via);
+
+    const isCrawlable =
+      res?.status === 200 && /text\/html/i.test(res.headers.get("content-type") ?? "") && item.depth < maxDepth;
+    if (!isCrawlable) return drainBody(res);
+
+    const html = await res.text();
+    const via = normalize(item.url);
+
+    // Math render failures: KaTeX emits class="katex-error" for un-parseable TeX.
+    const mathCount = extractMathErrors(html);
+    if (mathCount.count > 0) {
+      mathErrors.push({ url: via, count: mathCount.count, snippet: mathCount.snippet });
+    }
+
+    // Per-locale <html lang>: the served page must declare the language of the
+    // locale in its URL path (see the postbuild rewrite). Catches a wrong/stale
+    // lang on the LIVE site, gating production via the report artifact.
+    const wantLang = expectedLang(item.url);
+    if (wantLang) {
+      const gotLang = extractHtmlLang(html);
+      if (gotLang !== wantLang) {
+        langErrors.push({ url: via, found: gotLang || "(none)", expected: wantLang });
+      }
+    }
+
+    // Per-page SEO/OG assertions (the .org content gate). A "content page" is
+    // identified by emitting a canonical link (every buildPageMeta page does;
+    // the noindex container-root stubs — /konyvek, /landing — do not, so they
+    // are skipped). Works on staging too: pages there are site-wide noindex but
+    // still emit canonical + the full OG block.
+    if (checkSeo) {
+      const seo = extractSeo(html);
+      if (seo.canonical) {
+        seoChecked++;
+        const missing = [];
+        if (!seo.title) missing.push("<title>");
+        if (!seo.description) missing.push("meta description");
+        if (!seo.hreflangs.length) missing.push("hreflang");
+        if (!seo.hreflangs.includes("x-default")) missing.push('hreflang="x-default"');
+        for (const [k, label] of [
+          ["title", "og:title"], ["description", "og:description"], ["type", "og:type"],
+          ["url", "og:url"], ["siteName", "og:site_name"], ["locale", "og:locale"], ["image", "og:image"],
+        ]) {
+          if (!seo.og[k]) missing.push(label);
+        }
+        if (missing.length) seoErrors.push({ url: via, missing });
+
+        const warns = [];
+        if (seo.title && seo.title.length > 70) warns.push(`title ${seo.title.length} chars (> 70)`);
+        if (seo.description) {
+          const d = seo.description.length;
+          if (d > 160) warns.push(`meta description ${d} chars (> 160)`);
+          else if (d < 50) warns.push(`meta description ${d} chars (< 50)`);
+        }
+        try {
+          const canonPath = new URL(seo.canonical).pathname.replace(/\/+$/, "") || "/";
+          const pagePath = item.url.pathname.replace(/\/+$/, "") || "/";
+          if (canonPath !== pagePath) warns.push(`canonical not self-referential (${seo.canonical})`);
+        } catch {
+          warns.push(`canonical is not a valid URL (${seo.canonical})`);
+        }
+        if (warns.length) seoWarnings.push({ url: via, warnings: warns });
+
+        // og:image must resolve (a broken share image fails the FB scrape).
+        // Fetched via the shared asset check → a non-200 lands in brokenInternal.
+        if (seo.og.image) {
+          let ogImage = null;
+          try {
+            ogImage = new URL(seo.og.image, item.url);
+          } catch {
+            /* malformed og:image URL is already reported via missing/other */
+          }
+          if (ogImage) await checkOnly(ogImage, `${via} (og:image)`);
+        }
+      }
+    }
+
+    const { links, assets } = extractRefs(html, item.url);
+
+    const pending = [];
+    for (const link of links) {
+      if (isInternal(link)) {
+        const key = normalize(link);
+        discoveredPaths.add(pathKey(link));
+        if (!enqueued.has(key)) {
+          enqueued.add(key);
+          queue.push({ url: link, depth: item.depth + 1, via });
+        }
+      } else {
+        // External (incl. .org, legacy.*, third parties): status/leak check only.
+        pending.push(checkOnly(link, via));
+      }
+    }
+    wakeWaiters();
+    // Assets are fetch-checked (own site's images/CSS/JS must download) but never
+    // crawled for further links.
+    for (const asset of assets) pending.push(checkOnly(asset, `${via} (asset)`));
+    await Promise.all(pending);
   }
 
   await Promise.all(Array.from({ length: concurrency }, () => crawlWorker()));
@@ -448,12 +492,12 @@ export async function runCrawl({
   // points there) nor a link-following crawl (never visits an unlinked/wrong
   // path) would catch. A non-200 target is a broken .org page, so it's recorded
   // as a fatal brokenInternal finding, tagged via "migration manifest target".
-  for (const target of migrationTargets) {
+  await mapWithConcurrency(migrationTargets, concurrency, async (target) => {
     let url;
     try {
       url = new URL(target, start);
     } catch {
-      continue; // malformed manifest value — skip (validate-manifest guards shape)
+      return; // malformed manifest value — skip (validate-manifest guards shape)
     }
     const key = normalize(url);
     discoveredPaths.add(pathKey(url)); // it's a real target, never an "orphan"
@@ -463,12 +507,13 @@ export async function runCrawl({
     } catch (err) {
       const reason = err?.cause?.code ?? err?.cause?.message ?? err?.message ?? String(err);
       brokenInternal.push({ url: key, status: `ERR ${reason}`, via: "migration manifest target" });
-      continue;
+      return;
     }
+    await drainBody(res);
     if (res.status !== 200) {
       brokenInternal.push({ url: key, status: res.status, via: "migration manifest target" });
     }
-  }
+  });
 
   // SEO gate (.org): robots.txt must match the environment, and at least one
   // page must have emitted a canonical (else the meta/OG pipeline is broken and
@@ -529,6 +574,16 @@ export async function runCrawl({
     }
   } catch (err) {
     sitemapNote = `sitemap.xml unreachable (${err?.message ?? err}) — orphan detection skipped`;
+  }
+
+  // Concurrent workers record findings in completion order; sort so the report
+  // reads the same from run to run.
+  const byUrl = (a, b) => String(a.url).localeCompare(String(b.url));
+  for (const findings of [
+    brokenInternal, brokenExternal, blockedExternal, leaks, mathErrors, orphanPages,
+    redirectLoops, slowPages, langErrors, seoErrors, seoWarnings,
+  ]) {
+    findings.sort(byUrl);
   }
 
   return {
