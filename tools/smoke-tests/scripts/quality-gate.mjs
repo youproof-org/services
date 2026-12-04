@@ -23,6 +23,20 @@ import { runConsentChecks } from "../lib/consent-checks.mjs";
 import { runCrawl } from "./crawl.mjs";
 
 const reportOut = process.env.REPORT_OUT ?? "./quality-gate-report.json";
+const gateStartedAt = Date.now();
+const log = (message) => console.log(`quality-gate: ${message}`);
+const secondsSince = (startedAt) => ((Date.now() - startedAt) / 1000).toFixed(1);
+const inGitHubActions = process.env.GITHUB_ACTIONS === "true";
+const FINDINGS_SHOWN = 10;
+
+function logFindings(title, items, format, { limit = FINDINGS_SHOWN, inReport = true } = {}) {
+  if (!items?.length) return;
+  log(`${title} (${items.length}):`);
+  for (const item of items.slice(0, limit)) console.log(`  - ${format(item)}`);
+  if (items.length > limit) {
+    console.log(`  ... and ${items.length - limit} more${inReport ? ` in ${reportOut}` : ""}`);
+  }
+}
 
 // Locale dictionary (shared source of truth). Drives two things:
 //   1. The crawl START: every public page is locale-prefixed and the bare root
@@ -117,6 +131,7 @@ if (process.env.CONSENT_POLICY_PAGES) {
 }
 
 if (consentPages.length > 0) {
+  const consentStartedAt = Date.now();
   const { cases } = await runConsentChecks({
     baseUrl,
     pages: consentPages,
@@ -127,8 +142,10 @@ if (consentPages.length > 0) {
   smoke.passed = smoke.cases.filter((c) => c.status === "pass").length;
   smoke.failed = smoke.cases.filter((c) => c.status === "fail").length;
   console.log(
-    `quality-gate: consent checks -> ${cases.filter((c) => c.status === "pass").length}/${cases.length} passed`,
+    `quality-gate: consent checks -> ${cases.filter((c) => c.status === "pass").length}/${cases.length} passed ` +
+      `in ${secondsSince(consentStartedAt)}s`,
   );
+  logFindings("consent checks failed", cases.filter((c) => c.status === "fail"), (c) => `${c.name}: ${c.detail}`);
 } else {
   console.log("quality-gate: no consent policy pages for this build — skipping consent checks.");
 }
@@ -142,7 +159,15 @@ const crawlStarts = locales ? Object.keys(locales).map((loc) => `${baseUrl}/${lo
 const checkSeo = config.legacyProxyHost === "";
 const environment = process.env.ENVIRONMENT ?? config.environment ?? "";
 console.log(`quality-gate: crawling ${crawlStarts.join(", ")} (SEO checks ${checkSeo ? "on" : "off"}) ...`);
-const crawler = await runCrawl({ migrationTargets, starts: crawlStarts, locales, defaultLocale, checkSeo, environment });
+const crawler = await runCrawl({
+  migrationTargets,
+  starts: crawlStarts,
+  locales,
+  defaultLocale,
+  checkSeo,
+  environment,
+  log: (message) => log(message),
+});
 console.log(
   `quality-gate: crawler -> ${crawler.pageCount} page(s); ` +
     `internal=${crawler.brokenInternal.length} leaks=${crawler.leaks.length} ` +
@@ -153,6 +178,27 @@ console.log(
     `(seoChecked=${crawler.seoChecked ?? 0}, seoWarn=${crawler.seoWarnings?.length ?? 0})`,
 );
 if (crawler.sitemapNote) console.log(`quality-gate: orphan check note: ${crawler.sitemapNote}`);
+
+const linkFormat = (it) => `[${it.status ?? it.detail}] ${it.url}  (via ${it.via})`;
+logFindings("FATAL broken internal links/assets", crawler.brokenInternal, linkFormat);
+logFindings("FATAL broken external links", crawler.brokenExternal, linkFormat);
+logFindings("FATAL legacy-host leaks", crawler.leaks, linkFormat);
+logFindings("FATAL math render errors", crawler.mathErrors, (it) => `[${it.count}x] ${it.url}`);
+logFindings("FATAL redirect loops", crawler.redirectLoops, linkFormat);
+logFindings("FATAL wrong <html lang>", crawler.langErrors, (it) => `[found "${it.found}", expected "${it.expected}"] ${it.url}`);
+logFindings("FATAL missing SEO/OG tags", crawler.seoErrors, (it) => `[missing: ${it.missing.join(", ")}] ${it.url}`);
+logFindings("FATAL robots.txt", crawler.robotsErrors, (it) => it.detail);
+logFindings("FATAL crawl truncated", crawler.crawlLimits, (it) => it.detail);
+
+const slowestFirst = [...crawler.slowPages].sort((a, b) => b.ms - a.ms);
+const warningCount = crawler.orphanPages.length + crawler.slowPages.length + crawler.blockedExternal.length;
+if (warningCount > 0) {
+  if (inGitHubActions) console.log("::group::quality-gate: warnings (do not fail the gate)");
+  logFindings("external links rate-limited/blocked, so unchecked", crawler.blockedExternal, linkFormat, { inReport: false });
+  logFindings("orphan pages (in sitemap, linked from nowhere)", crawler.orphanPages, (it) => it.url);
+  logFindings("slowest pages", slowestFirst, (it) => `[${it.ms}ms] ${it.url}`, { limit: 5 });
+  if (inGitHubActions) console.log("::endgroup::");
+}
 
 const report = buildReport({
   environment: process.env.ENVIRONMENT ?? config.environment ?? "",
@@ -166,7 +212,7 @@ const report = buildReport({
 writeFileSync(reportOut, JSON.stringify(report, null, 2) + "\n");
 console.log(
   `quality-gate: wrote ${reportOut} — overall=${report.overall} ` +
-    `(smoke=${report.suites.smoke.status}, crawler=${report.suites.crawler.status})`,
+    `(smoke=${report.suites.smoke.status}, crawler=${report.suites.crawler.status}) in ${secondsSince(gateStartedAt)}s`,
 );
 
 if (report.overall !== "pass") process.exit(1);
