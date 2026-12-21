@@ -405,6 +405,13 @@ references:
       - books.alice-es-bob.chapters.alice-es-bob-eladosodik
 ```
 
+A target may also be a section of a standalone item, such as
+`articles.puthagorasz-sotet-oldala.sections.euklidesz-bizonyitasa`. It links to the
+section's `szakaszok.{slug}` anchor on the item's own page, and a template reads its
+`target.index` as its number within the item (`1.`, `2.`, …), the number its page
+shows. A section of an unpublished item logs a warning and links into the stub, as a
+reference to the unpublished item itself does.
+
 An item has `target` or `targets`, never both. `target` is the short form of a list of
 one, and the loaded `RefEntry.targets` is always a list. It also has exactly one of:
 
