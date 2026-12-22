@@ -93,7 +93,7 @@ export interface OutlineStandalone {
   kind: StandaloneKind
   name: string
   title: string
-  sections: readonly { name: string }[]
+  sections: readonly { name: string; title: string }[]
 }
 
 export interface IndexedChapter {
@@ -103,8 +103,12 @@ export interface IndexedChapter {
 }
 
 export interface IndexedSection {
-  section: OutlineSection
-  /** The section's number as the text writes it, such as `16.1.`. */
+  /** A chapter's section, or a standalone item's, which a template reads only for its name and title. */
+  section: Pick<OutlineSection, 'name' | 'title'>
+  /**
+   * The section's number as the text writes it: `16.1.` in a chapter, and `1.` in a
+   * standalone item, whose sections are numbered on their own, as its page shows them.
+   */
   index: string
 }
 
@@ -141,6 +145,12 @@ export function indexContent(outline: ContentOutline): ContentIndex {
         }
       }
     }
+  }
+  for (const item of outline.standalones) {
+    const itemFqn = fqnJoin('', item.kind, item.name)
+    item.sections.forEach((section, i) => {
+      sections.set(fqnJoin(itemFqn, 'section', section.name), { section, index: `${i + 1}.` })
+    })
   }
   return {
     books,
