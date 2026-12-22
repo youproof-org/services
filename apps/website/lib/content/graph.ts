@@ -2103,6 +2103,24 @@ function resolveRefHrefs(graph: ContentGraph): void {
         throw new Error(`Cannot resolve chapter reference '${target.fqn}' - no such chapter.`)
       }
       link.href = chapterUrlOf(chapter)
+    } else if (link.target.type === 'section' && link.target.parentKind !== 'chapter') {
+      // A section of a standalone item: an anchor on the item's own page, which
+      // renders every section (StandalonePage). `graph.sections` holds chapter
+      // sections only, so the item is looked up instead.
+      const target = link.target
+      const kind = target.parentKind as StandaloneKind
+      const node = standaloneMapFor(graph, kind).get(target.parentFqn)
+      const section = node?.sections.find((s) => s.name === target.name)
+      if (!node || !section) {
+        throw new Error(`Cannot resolve section reference '${target.fqn}' - no such section.`)
+      }
+      if (!node.published) {
+        console.warn(
+          `Reference to section '${target.fqn}' points into an unpublished ${kind}; ` +
+            `it will link to the not-migrated stub until 'published-at' is set.`,
+        )
+      }
+      link.href = `${urlForStandalone(node)}#${sectionAnchorId({ slug: section.slug, locale: node.locale })}`
     } else if (link.target.type === 'section') {
       const target = link.target
       const section = graph.sections.get(target.fqn)

@@ -68,7 +68,7 @@ const outline: ContentOutline = {
     ['definitions.d1.remarks.attached', entity('remark', { attached: true })],
     ['remarks.free', entity('remark')],
   ]),
-  standalones: [{ kind: 'article', name: 'a', title: 'Cikk', sections: [{ name: 'x' }] }],
+  standalones: [{ kind: 'article', name: 'a', title: 'Cikk', sections: [{ name: 'x', title: 'Szakasz' }] }],
 }
 
 test('a chapter is numbered across the parts of its book, and a section within its chapter', () => {
@@ -131,7 +131,7 @@ test('the index looks up books, chapters and sections by name, with their number
   assert.equal(content.books.get('books.b'), book)
   assert.deepEqual(content.chapters.get('books.b.chapters.c2'), { chapter: c2, index: '2.' })
   assert.deepEqual(content.sections.get('books.b.chapters.c2.sections.s1'), { section: c2.sections[0], index: '2.1.' })
-  assert.equal(content.sections.get('articles.a.sections.x'), undefined)
+  assert.deepEqual(content.sections.get('articles.a.sections.x'), { section: outline.standalones[0].sections[0], index: '1.' })
   assert.equal(content.embedding.get('theorems.t2')?.index, '2.1.')
   assert.equal(content.positions.get('articles.a'), 21)
 })
